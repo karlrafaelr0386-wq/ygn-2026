@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YGN · 2026年度个人作品评鉴 | Yoroizuka</title>
+  <meta name="description" content="Yoroizuka 的 2026 年度个人作品评鉴年鉴 —— 融合《秒速五厘米》与《利兹与青鸟》水彩美学，收录六维评分剖析、XP 审美倾向与个人长评。" />
+  <meta name="theme-color" content="#dff0f8" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="YGN · 2026年度个人作品评鉴 | Yoroizuka" />
+  <meta property="og:description" content="Yoroizuka 的 2026 年度个人阅历与评分年鉴 · 持续收录更新中" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234a8fa6'/%3E%3Cstop offset='100%25' stop-color='%23d48899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Georgia,serif' font-size='22' font-weight='700' letter-spacing='1'%3EYGN%3C/text%3E%3C/svg%3E"
+  />
+  <!-- 国内可直连字体镜像 + 非阻塞异步加载（离线/弱网零卡顿瞬时回退本地衬线字体） -->
+  <link rel="preconnect" href="https://fonts.loli.net" crossorigin />
+  <link rel="preconnect" href="https://gstatic.loli.net" crossorigin />
+  <link
+    href="https://fonts.loli.net/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@300;400;500;600;700&family=Shippori+Mincho:wght@400;500;600&display=swap"
+    rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
+  />
+  <noscript>
+    <link
+      href="https://fonts.loli.net/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Noto+Sans+SC:wght@300;400;500&family=Noto+Serif+SC:wght@300;400;500;600;700&family=Shippori+Mincho:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 顶部极细阅读进度光丝 -->
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+  <!-- =======================================================================
+       《秒速五厘米》×《利兹与青鸟》电影感天空与水彩背景层
+       ======================================================================= -->
+  <div class="sky-backdrop" aria-hidden="true">
+    <!-- 魔幻时刻水彩光晕层 -->
+    <div class="wash wash-sky"></div>
+    <div class="wash wash-lavender"></div>
+    <div class="wash wash-sakura"></div>
+    <div class="wash wash-sunwarm"></div>
+
+    <!-- 春日斜射丁达尔逆光光束 -->
+    <div class="sunbeams">
+      <div class="beam beam-1"></div>
+      <div class="beam beam-2"></div>
+      <div class="beam beam-3"></div>
+    </div>
+
+    <!-- 电影镜头柔和散景光斑（Lens Bokeh） -->
+    <div class="bokeh-layer">
+      <span class="bokeh b-1"></span>
+      <span class="bokeh b-2"></span>
+      <span class="bokeh b-3"></span>
+      <span class="bokeh b-4"></span>
+      <span class="bokeh b-5"></span>
+      <span class="bokeh b-6"></span>
+    </div>
+
+    <!-- 天际远景手绘装饰 SVG：积云、秒速五厘米风格电线弧线与极淡春樱枝影 -->
+    <svg class="sky-scenery-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMin slice" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="cloudGradLeft" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.76" />
+          <stop offset="65%" stop-color="#F6EEF5" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#E5EFF6" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="cloudGradRight" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#FFFDFB" stop-opacity="0.80" />
+          <stop offset="60%" stop-color="#FCEEF1" stop-opacity="0.36" />
+          <stop offset="100%" stop-color="#EDF4FA" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="wireFadeL" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#4A6B82" stop-opacity="0.22" />
+          <stop offset="70%" stop-color="#6B7E96" stop-opacity="0.11" />
+          <stop offset="100%" stop-color="#8A9BB0" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="wireFadeR" x1="1" y1="0" x2="0" y2="0">
+          <stop offset="0%" stop-color="#5B6D87" stop-opacity="0.2" />
+          <stop offset="65%" stop-color="#8B7D96" stop-opacity="0.1" />
+          <stop offset="100%" stop-color="#A699B0" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+
+      <!-- 远景柔和层叠春云（新海诚式低对比透光云） -->
+      <path d="M-40 245 C40 218, 118 228, 178 205 C235 184, 304 196, 362 224 C422 212, 488 228, 536 258 L-40 280 Z" fill="url(#cloudGradLeft)" />
+      <path d="M880 188 C948 158, 1024 166, 1094 146 C1168 124, 1246 138, 1316 170 C1372 162, 1424 176, 1480 202 L1480 248 L880 232 Z" fill="url(#cloudGradRight)" />
+      <path d="M460 120 C512 104, 566 112, 622 98 C684 84, 742 98, 796 126 C734 134, 538 134, 460 120 Z" fill="#FFFFFF" fill-opacity="0.42" />
+
+      <!-- 左侧天际电线弧线（致敬《秒速五厘米》樱花抄构图锚点） -->
+      <g opacity="0.95">
+        <path d="M-20 62 C185 112, 420 148, 720 144" stroke="url(#wireFadeL)" stroke-width="1.1" />
+        <path d="M-20 84 C205 138, 438 172, 745 162" stroke="url(#wireFadeL)" stroke-width="0.88" />
+        <path d="M-20 112 C175 168, 390 198, 640 190" stroke="url(#wireFadeL)" stroke-width="0.7" />
+        <line x1="68" y1="28" x2="68" y2="232" stroke="rgba(68, 102, 128, 0.2)" stroke-width="2" />
+        <line x1="46" y1="74" x2="90" y2="65" stroke="rgba(68, 102, 128, 0.22)" stroke-width="1.7" />
+        <line x1="50" y1="98" x2="86" y2="90" stroke="rgba(68, 102, 128, 0.18)" stroke-width="1.35" />
+        <circle cx="53" cy="72" r="2.1" fill="rgba(68, 102, 128, 0.25)" />
+        <circle cx="83" cy="66" r="2.1" fill="rgba(68, 102, 128, 0.25)" />
+        <circle cx="56" cy="96" r="1.7" fill="rgba(68, 102, 128, 0.2)" />
+        <circle cx="80" cy="91" r="1.7" fill="rgba(68, 102, 128, 0.2)" />
+      </g>
+
+      <!-- 右侧天际呼应电线与淡影樱梢 -->
+      <g opacity="0.92">
+        <path d="M1460 118 C1260 164, 1040 186, 810 174" stroke="url(#wireFadeR)" stroke-width="1" />
+        <path d="M1460 144 C1240 190, 1015 208, 785 192" stroke="url(#wireFadeR)" stroke-width="0.75" />
+        <path d="M1452 24 C1392 48, 1348 82, 1296 116 C1268 134, 1244 146, 1214 154" stroke="rgba(134, 102, 114, 0.30)" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M1354 76 C1334 62, 1316 54, 1296 44" stroke="rgba(134, 102, 114, 0.24)" stroke-width="1.15" stroke-linecap="round" />
+        <path d="M1316 104 C1304 122, 1292 134, 1276 146" stroke="rgba(134, 102, 114, 0.22)" stroke-width="1.05" stroke-linecap="round" />
+        <circle cx="1386" cy="48" r="16" fill="rgba(248, 206, 218, 0.44)" />
+        <circle cx="1364" cy="66" r="15" fill="rgba(244, 192, 206, 0.42)" />
+        <circle cx="1338" cy="84" r="20" fill="rgba(250, 216, 226, 0.48)" />
+        <circle cx="1302" cy="108" r="16" fill="rgba(244, 192, 208, 0.4)" />
+        <circle cx="1296" cy="50" r="12" fill="rgba(252, 224, 232, 0.45)" />
+        <circle cx="1264" cy="134" r="13" fill="rgba(246, 200, 214, 0.38)" />
+        <circle cx="1226" cy="150" r="9" fill="rgba(249, 212, 224, 0.36)" />
+        <path d="M1248 186 C1252 181, 1258 182, 1259 187 C1254 191, 1250 190, 1248 186 Z" fill="rgba(232, 156, 174, 0.58)" />
+        <path d="M1194 218 C1198 213, 1205 214, 1205 219 C1200 223, 1196 222, 1194 218 Z" fill="rgba(232, 156, 174, 0.46)" />
+      </g>
+
+      <!-- 逆光微尘星芒（秒速五厘米镜面柔光亮点） -->
+      <g fill="#FFFFFF" opacity="0.68">
+        <path d="M298 128 L300 135 L307 137 L300 139 L298 146 L296 139 L289 137 L296 135 Z" />
+        <path d="M1118 112 L1119.5 117 L1124.5 118.5 L1119.5 120 L1118 125 L1116.5 120 L1111.5 118.5 L1116.5 117 Z" opacity="0.72" />
+        <path d="M412 222 L413.2 226 L417.2 227.2 L413.2 228.4 L412 232.4 L410.8 228.4 L406.8 227.2 L410.8 226 Z" opacity="0.52" />
+      </g>
+
+      <!-- 左侧外缘极轻樱梢虚影 -->
+      <g opacity="0.55">
+        <path d="M-12 520 C34 504, 72 512, 108 532" stroke="rgba(134, 102, 114, 0.22)" stroke-width="1.3" stroke-linecap="round" />
+        <circle cx="38" cy="508" r="16" fill="rgba(248, 206, 218, 0.34)" />
+        <circle cx="68" cy="516" r="13" fill="rgba(244, 194, 208, 0.3)" />
+        <circle cx="96" cy="528" r="10" fill="rgba(250, 218, 226, 0.32)" />
+      </g>
+
+      <!-- 右下侧极轻淡的云霭 -->
+      <path d="M1080 680 C1150 652, 1236 664, 1308 638 C1368 616, 1418 626, 1460 648 L1460 726 L1080 718 Z" fill="url(#cloudGradRight)" opacity="0.55" />
+    </svg>
+
+    <!-- 细腻手工水彩纸纹理 -->
+    <div class="paper-grain"></div>
+  </div>
+
+  <!-- 秒速五厘米：全屏轻盈樱花飘落 Canvas -->
+  <canvas id="sakuraCanvas" class="sakura-canvas" aria-hidden="true"></canvas>
+
+  <!-- SVG 全局滤镜 -->
+  <svg class="svg-defs" aria-hidden="true" width="0" height="0">
+    <defs>
+      <filter id="wc-soft" x="-15%" y="-15%" width="130%" height="130%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- =======================================================================
+       顶部杂志刊头（左侧刊期场记 + 右侧联名编者落款）
+       ======================================================================= -->
+  <div class="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-edition" aria-label="刊物编号">
+        <span class="edition-tag">VOL. 2026</span>
+        <span class="edition-dot" aria-hidden="true"></span>
+        <span class="edition-poem">5 CM / S · 桜花抄 &amp; 青鳥</span>
+      </div>
+
+      <div class="byline-group">
+        <div class="curator-chip" id="curatorNote" role="note" aria-label="免责声明">
+          <div class="curator-chip-text">
+            <span class="curator-name" id="curatorName">Yoroizuka</span>
+            <span class="curator-disclaimer" id="curatorDisclaimer">以下观点仅代表个人</span>
+          </div>
+          <span class="avatar-ring">
+            <img
+              id="curatorAvatar"
+              class="curator-avatar"
+              src="./assets/avatar-yoroizuka.jpg"
+              alt="Yoroizuka 头像"
+            />
+          </span>
+        </div>
+
+        <div class="curator-chip is-coeditor" id="coeditorNote" role="note" aria-label="YGN副主编">
+          <div class="curator-chip-text">
+            <span class="curator-name" id="coeditorName">Gemini</span>
+            <span class="curator-disclaimer" id="coeditorRole">YGN副主编 · 技术支持</span>
+          </div>
+          <span class="avatar-ring is-coeditor-ring">
+            <img
+              id="coeditorAvatar"
+              class="curator-avatar is-coeditor-avatar"
+              src="./assets/avatar-gemini.jpg?v=2"
+              alt="Gemini 渐变蓝紫星光猫娘头像"
+            />
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       卷首 Hero（剧场版特刊封面排版 + 年度口碑榜首展柜）
+       ======================================================================= -->
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-motif" aria-hidden="true">
+        <svg class="bluebird-svg" viewBox="0 0 340 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 52 C82 41, 152 59, 232 44 C272 36, 302 42, 328 35" stroke="rgba(74, 143, 166, 0.30)" stroke-width="0.95" stroke-linecap="round" />
+          <path d="M24 60 C98 52, 174 65, 254 51 C286 46, 308 48, 322 45" stroke="rgba(210, 142, 154, 0.28)" stroke-width="0.85" stroke-linecap="round" />
+          <path d="M0 24 C105 38, 224 38, 340 18" stroke="rgba(90, 120, 145, 0.16)" stroke-width="0.7" />
+          <!-- 简笔双簧管（致敬铠冢霙） -->
+          <g opacity="0.78" transform="translate(46, 18) rotate(-14)">
+            <line x1="0" y1="14" x2="54" y2="14" stroke="#4A8FA6" stroke-width="1.25" stroke-linecap="round" />
+            <circle cx="15" cy="14" r="1.45" fill="#FBFBF8" stroke="#4A8FA6" stroke-width="0.9" />
+            <circle cx="25" cy="14" r="1.45" fill="#FBFBF8" stroke="#4A8FA6" stroke-width="0.9" />
+            <circle cx="35" cy="14" r="1.45" fill="#FBFBF8" stroke="#4A8FA6" stroke-width="0.9" />
+            <path d="M53 11.4 L59 9.8 L59 18.2 L53 16.6 Z" fill="rgba(142, 197, 214, 0.4)" stroke="#4A8FA6" stroke-width="0.9" stroke-linejoin="round" />
+          </g>
+          <!-- 简笔青鸟剪影 -->
+          <g transform="translate(150, 15)">
+            <path d="M16 20 C22 10, 32 7, 42 10 C35 14, 30 19, 26 26 C21 29, 12 31, 4 29 C10 26, 13 24, 16 20 Z" fill="rgba(125, 186, 206, 0.38)" stroke="#4A8FA6" stroke-width="1.15" stroke-linejoin="round" />
+            <path d="M18 18 C11 10, 4 5, 0 2 C5 10, 9 16, 14 21" fill="rgba(165, 211, 224, 0.46)" stroke="#4A8FA6" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M41 10 L46.5 9.2" stroke="#4A8FA6" stroke-width="1.15" stroke-linecap="round" />
+            <circle cx="35.8" cy="11.2" r="0.95" fill="#27323F" />
+          </g>
+          <!-- 飘散的春樱花瓣 -->
+          <g transform="translate(238, 22) rotate(22)">
+            <path d="M0 4 C2 -1, 8 -1, 10 3 C7 3.8, 7 4.4, 9.8 5.2 C7.5 9, 2 8.5, 0 4 Z" fill="rgba(235, 168, 182, 0.48)" stroke="rgba(196, 128, 142, 0.55)" stroke-width="0.7" />
+          </g>
+          <g transform="translate(268, 30) rotate(-18) scale(0.82)">
+            <path d="M0 4 C2 -1, 8 -1, 10 3 C7 3.8, 7 4.4, 9.8 5.2 C7.5 9, 2 8.5, 0 4 Z" fill="rgba(242, 184, 196, 0.42)" stroke="rgba(196, 128, 142, 0.48)" stroke-width="0.75" />
+          </g>
+          <g transform="translate(116, 42) rotate(36) scale(0.7)">
+            <path d="M0 4 C2 -1, 8 -1, 10 3 C7 3.8, 7 4.4, 9.8 5.2 C7.5 9, 2 8.5, 0 4 Z" fill="rgba(235, 168, 182, 0.42)" stroke="rgba(196, 128, 142, 0.42)" stroke-width="0.75" />
+          </g>
+        </svg>
+      </div>
+
+      <div class="brand-lockup" aria-label="YGN by Yoroizuka">
+        <span class="brand-seal">YGN</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-curator">CURATED BY <strong>YOROIZUKA</strong> · 2026</span>
+      </div>
+
+      <h1 class="hero-title" id="siteTitle">YGN · 2026年度个人作品评鉴</h1>
+      <p class="hero-en-caption">ANNUAL PERSONAL ARCHIVE · MANGA &amp; ANIME CRITIQUE</p>
+      <div class="hero-ornament-rule" aria-hidden="true"></div>
+
+      <p class="hero-subtitle">
+        Yoroizuka 的个人阅历年鉴 —— 如樱花以秒速五厘米落入水彩留白，封存今年读过的每一部作品。<br />
+        记录克制的客观拆解，也诚实保留属于个人审美的偏爱与重力余韵。
+      </p>
+
+      <!-- 核心统计概览（四格玻璃展板） -->
+      <div class="hero-metrics" id="heroMetrics"></div>
+
+      <!-- 年度口碑前排展柜（Top 3 Spotlight） -->
+      <section class="hero-spotlight" id="heroSpotlight" aria-label="年度高分精选前排"></section>
+
+      <!-- 评分规则与八档评级折叠面板 -->
+      <div class="rubric-wrap">
+        <button class="rubric-toggle" id="rubricToggle" type="button" aria-expanded="false">
+          <span class="rubric-dot"></span>
+          <span>查看 YGN 评分权重与九档评级标准</span>
+          <span class="rubric-chevron" aria-hidden="true"></span>
+        </button>
+        <div class="rubric-panel" id="rubricPanel" hidden>
+          <div class="rubric-grid">
+            <div class="rubric-card">
+              <div class="rubric-card-head">
+                <span class="rubric-badge">基础综合 · 100 分制</span>
+                <span class="rubric-card-en">BASE RUBRIC</span>
+              </div>
+              <ul class="rubric-list">
+                <li><span>关系性 / 日常感<sup class="daily-star">*</sup></span><strong>25%</strong></li>
+                <li><span>剧情结构</span><strong>20%</strong></li>
+                <li><span>角色塑造</span><strong>20%</strong></li>
+                <li><span>氛围与演出</span><strong>15%</strong></li>
+                <li><span>人物设定</span><strong>10%</strong></li>
+                <li><span>画风 / 文笔</span><strong>10%</strong></li>
+              </ul>
+              <p class="rubric-formula">
+                * 纯日常向作品以「日常感*」替代「关系性」计入 25% 权重，并在对应分值旁标注星号。
+              </p>
+            </div>
+            <div class="rubric-card rubric-card-xp">
+              <div class="rubric-card-head">
+                <span class="rubric-badge rubric-badge-rose">个人 XP 加成 · 额外 10 分</span>
+                <span class="rubric-card-en">PERSONAL XP</span>
+              </div>
+              <ul class="rubric-list">
+                <li><span>扭曲度 / 重力感</span><strong>60%</strong></li>
+                <li><span>糖度</span><strong>20%</strong></li>
+                <li><span>情感节奏</span><strong>20%</strong></li>
+              </ul>
+              <p class="rubric-formula">
+                YGN 总分 = 基础加权分 + (XP 加权分 × 0.10)，满格可达 110 分；100–104 分授予 YGN 殿堂超格金印，104 分及以上加冕至高 YGN GOAT 荣耀。
+              </p>
+            </div>
+            <div class="rubric-card rubric-card-tiers">
+              <div class="rubric-card-head">
+                <span class="rubric-badge rubric-badge-gold">YGN 评分分段图鉴 · 9 档评级</span>
+                <span class="rubric-card-en">RATING TIERS</span>
+              </div>
+              <div class="tier-legend-grid" id="tierLegendGrid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       吸顶悬浮玻璃导航控制舱
+       ======================================================================= -->
+  <nav class="control-bar" aria-label="分区与筛选">
+    <div class="control-dock">
+      <div class="section-tabs" id="sectionTabs" role="tablist"></div>
+
+      <div class="control-actions">
+        <label class="search-wrap" for="searchInput">
+          <svg class="search-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.2" stroke="currentColor" stroke-width="1.4" />
+            <line x1="12" y1="12" x2="15.8" y2="15.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+          <input
+            id="searchInput"
+            class="search-input"
+            type="search"
+            placeholder="搜作品 / 作者 / BG…"
+            autocomplete="off"
+          />
+          <button id="searchClear" class="search-clear" type="button" aria-label="清除搜索" hidden>×</button>
+        </label>
+
+        <label class="select-wrap" for="sortSelect">
+          <span class="select-label">排序</span>
+          <select id="sortSelect" class="sort-select">
+            <option value="order">收录顺序</option>
+            <option value="finalDesc">总分从高到低</option>
+            <option value="baseDesc">基础分从高到低</option>
+            <option value="distortionDesc">扭曲度从高到低</option>
+            <option value="sweetnessDesc">糖度从高到低</option>
+          </select>
+        </label>
+
+        <div class="view-switch" role="group" aria-label="视图切换">
+          <button class="view-btn is-active" data-view="editorial" type="button">画册长卷</button>
+          <button class="view-btn" data-view="index" type="button">目录榜单</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- =======================================================================
+       主内容展陈区
+       ======================================================================= -->
+  <main class="main-stage">
+    <div class="stage-meta" id="stageMeta"></div>
+    <div class="tier-filter-bar" id="tierFilterBar" aria-label="按评分段位或标签筛选"></div>
+    <section class="works-container" id="worksContainer" aria-live="polite"></section>
+  </main>
+
+  <!-- =======================================================================
+       页脚：《利兹与青鸟》霙与希美水彩尾声定格画卷
+       ======================================================================= -->
+  <footer class="site-footer">
+    <div class="footer-epilogue">
+      <div class="footer-epilogue-eyebrow" aria-hidden="true">
+        <span class="epilogue-line"></span>
+        <span class="epilogue-tag">EPILOGUE · LIZ AND THE BLUE BIRD</span>
+        <span class="epilogue-line"></span>
+      </div>
+
+      <figure class="footer-epilogue-scene">
+        <img
+          class="footer-epilogue-img"
+          src="./assets/footer-liz-epilogue.png?v=5"
+          alt="铠冢霙追逐蓝色纸飞机与回头微笑的伞木希美水彩插画"
+          loading="lazy"
+          data-cover="./assets/footer-liz-epilogue.jpg?v=2"
+          data-caption="尾声定格 · 铠冢霙与伞木希美（Liz and the Blue Bird）"
+          title="点击赏析高清原画"
+        />
+        <figcaption class="footer-epilogue-caption">
+          <div class="footer-horizon-rule" aria-hidden="true"></div>
+          <p class="footer-note">YGN · 2026 年度个人作品评鉴 · 持续收录更新中</p>
+          <p class="footer-sub">Curated by Yoroizuka<br />5 Centimeters Per Second × Liz &amp; the Blue Bird Edition</p>
+        </figcaption>
+      </figure>
+    </div>
+  </footer>
+
+  <!-- 右下角浮钮组：速览目录 + 返回顶部 -->
+  <div class="floating-utils">
+    <button class="float-btn toc-fab" id="tocToggle" type="button" aria-label="打开速览目录" aria-expanded="false" title="打开速览目录">
+      <svg viewBox="0 0 18 18" fill="none" width="16" height="16" aria-hidden="true">
+        <line x1="3" y1="4.5" x2="15" y2="4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <line x1="3" y1="9" x2="15" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <line x1="3" y1="13.5" x2="11.5" y2="13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+      </svg>
+    </button>
+    <button class="float-btn back-to-top" id="backToTop" type="button" aria-label="返回顶部" title="返回顶部">
+      <span class="back-to-top-arrow" aria-hidden="true"></span>
+    </button>
+  </div>
+
+  <!-- 侧滑玻璃速览目录抽屉 -->
+  <aside class="toc-drawer" id="tocDrawer" hidden aria-label="作品速览目录">
+    <div class="toc-backdrop" id="tocBackdrop"></div>
+    <div class="toc-sheet">
+      <div class="toc-header">
+        <div>
+          <span class="toc-eyebrow">QUICK INDEX</span>
+          <h3 class="toc-title">作品速览目录</h3>
+        </div>
+        <button class="toc-close" id="tocClose" type="button" aria-label="关闭目录">×</button>
+      </div>
+      <div class="toc-list" id="tocList"></div>
+    </div>
+  </aside>
+
+  <!-- 封面高清赏析 Lightbox -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="封面大图预览">
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
+    <figure class="lightbox-frame">
+      <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭预览">关闭</button>
+      <img id="lightboxImg" src="" alt="" />
+      <figcaption id="lightboxCaption"></figcaption>
+    </figure>
+  </div>
+
+  <!-- 数据脚本（同步自 data.json，兼容 file:// 本地双击直开与 HTTP 访问） -->
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
