@@ -250,13 +250,47 @@
       </div>
 
       <h1 class="hero-title" id="siteTitle">YGN · 2026年度个人作品评鉴</h1>
-      <p class="hero-en-caption">ANNUAL PERSONAL ARCHIVE · MANGA &amp; ANIME CRITIQUE</p>
+      <p class="hero-en-caption">ANNUAL PERSONAL ARCHIVE · MANGA · NOVEL · ANIME CRITIQUE</p>
       <div class="hero-ornament-rule" aria-hidden="true"></div>
 
       <p class="hero-subtitle">
         Yoroizuka 的个人阅历年鉴 —— 如樱花以秒速五厘米落入水彩留白，封存今年读过的每一部作品。<br />
         记录克制的客观拆解，也诚实保留属于个人审美的偏爱与重力余韵。
       </p>
+
+      <!-- 卷首野榜免责声明小气泡（点击展开） -->
+      <div class="disclaimer-bubble-wrap" id="disclaimerBubbleWrap">
+        <button
+          class="disclaimer-bubble-btn"
+          id="disclaimerBubbleBtn"
+          type="button"
+          aria-expanded="false"
+          aria-controls="disclaimerBubbleCard"
+        >
+          <span class="bubble-pulse" aria-hidden="true"></span>
+          <svg class="bubble-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 2.8C5.6 2.8 2.2 5.7 2.2 9.4C2.2 11.4 3.2 13.1 4.8 14.3L4 17.3L7.2 15.7C8.1 15.9 9 16.1 10 16.1C14.4 16.1 17.8 13.1 17.8 9.4C17.8 5.7 14.4 2.8 10 2.8Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+            <circle cx="7" cy="9.4" r="1" fill="currentColor" />
+            <circle cx="10" cy="9.4" r="1" fill="currentColor" />
+            <circle cx="13" cy="9.4" r="1" fill="currentColor" />
+          </svg>
+          <span class="bubble-label">关于这份野榜 · 点开看免责声明</span>
+          <span class="bubble-chevron" aria-hidden="true"></span>
+        </button>
+
+        <div class="disclaimer-bubble-card" id="disclaimerBubbleCard" role="region" aria-label="野榜免责声明" hidden>
+          <div class="bubble-card-head">
+            <span class="bubble-card-badge">YOROIZUKA · 野榜免责声明</span>
+            <button class="bubble-card-close" id="disclaimerBubbleClose" type="button" aria-label="收起免责声明">收起</button>
+          </div>
+          <p class="bubble-card-text">
+            我这些评分甚至都不是同一时间打的，所以评分标准有时候会不一样，但是大概的不算个人 XP 的基础分还是正常一些的。
+          </p>
+          <p class="bubble-card-sub">
+            但是依旧只是个人看法，纯粹是野榜一份——欢迎轻松随便看看，图一乐就好。
+          </p>
+        </div>
+      </div>
 
       <!-- 核心统计概览（四格玻璃展板） -->
       <div class="hero-metrics" id="heroMetrics"></div>
@@ -296,11 +330,12 @@
                 <span class="rubric-card-en">PERSONAL XP</span>
               </div>
               <ul class="rubric-list">
-                <li><span>扭曲度 / 重力感</span><strong>60%</strong></li>
+                <li><span>扭曲度 / 偏好<sup class="daily-star">*</sup></span><strong>60%</strong></li>
                 <li><span>糖度</span><strong>20%</strong></li>
                 <li><span>情感节奏</span><strong>20%</strong></li>
               </ul>
               <p class="rubric-formula">
+                * 非扭曲向但具有个人偏爱或独特意义的作品，以「偏好*」替代「扭曲度」计入 60% 权重，并在对应分值旁标注星号。<br />
                 YGN 总分 = 基础加权分 + (XP 加权分 × 0.10)，满格可达 110 分；100–104 分授予 YGN 殿堂超格金印，104 分及以上加冕至高 YGN GOAT 荣耀。
               </p>
             </div>
@@ -334,7 +369,7 @@
             id="searchInput"
             class="search-input"
             type="search"
-            placeholder="搜作品 / 作者 / BG…"
+            placeholder="搜作品 / 作者 / 小说 / BG…"
             autocomplete="off"
           />
           <button id="searchClear" class="search-clear" type="button" aria-label="清除搜索" hidden>×</button>
@@ -346,7 +381,7 @@
             <option value="order">收录顺序</option>
             <option value="finalDesc">总分从高到低</option>
             <option value="baseDesc">基础分从高到低</option>
-            <option value="distortionDesc">扭曲度从高到低</option>
+            <option value="distortionDesc">扭曲 / 偏好从高到低</option>
             <option value="sweetnessDesc">糖度从高到低</option>
           </select>
         </label>

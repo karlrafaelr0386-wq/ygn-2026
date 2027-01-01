@@ -113,7 +113,20 @@
   const SECTION_EN_MAP = {
     all: "COMPLETE ARCHIVE",
     manga: "MANGA COLLECTION",
+    novel: "LIGHT NOVEL COLLECTION",
     anime: "ANIME COLLECTION"
+  };
+
+  const SECTION_NAME_MAP = {
+    manga: "漫画区",
+    novel: "小说区",
+    anime: "动漫区"
+  };
+
+  const SECTION_SHORT_MAP = {
+    manga: "漫画",
+    novel: "小说",
+    anime: "动漫"
   };
 
   const state = {
@@ -165,12 +178,22 @@
       .join("");
   }
 
+  function renderSectionPillHtml(item) {
+    const ids = Array.isArray(item.sectionIds) && item.sectionIds.length ? item.sectionIds : [item.sectionId];
+    if (ids.length > 1) {
+      const label = ids.map((id) => SECTION_SHORT_MAP[id] || id).join(" · ");
+      return `<span class="section-pill is-dual" title="已同时阅读漫画与小说版本">${escapeHtml(label)}</span>`;
+    }
+    return `<span class="section-pill">${escapeHtml(item.sectionName)}</span>`;
+  }
+
   /* ------------------------------------------------------------------------
      根据作品评分自动提炼风味印签（不侵入原始数据）
      ------------------------------------------------------------------------ */
   function deriveFlavorTags(item) {
     const tags = [];
     const finalTotal = Number(item.finalTotal || 0);
+    const isXpBias = Boolean(item.xpBiasMode);
     const distortion = Number(item.xp?.distortion || 0);
     const sweetness = Number(item.xp?.sweetness || 0);
     const pacing = Number(item.xp?.pacing || 0);
@@ -185,7 +208,11 @@
       tags.push({ text: "至臻甄选", cls: "is-elite" });
     }
 
-    if (distortion >= 90) {
+    if (isXpBias) {
+      if (distortion >= 75) {
+        tags.push({ text: "私心偏爱", cls: "is-gold" });
+      }
+    } else if (distortion >= 90) {
       tags.push({ text: "极端重力", cls: "is-gravity" });
     } else if (distortion >= 65) {
       tags.push({ text: "高张力胃痛", cls: "is-gravity" });
@@ -193,7 +220,7 @@
       tags.push({ text: "零胃痛清甜", cls: "is-sweet" });
     }
 
-    if (sweetness >= 80 && distortion >= 70) {
+    if (!isXpBias && sweetness >= 80 && distortion >= 70) {
       tags.push({ text: "刀里藏糖", cls: "is-sweet" });
     } else if (sweetness >= 95) {
       tags.push({ text: "满糖暴击", cls: "is-sweet" });
@@ -330,10 +357,18 @@
     for (const sec of state.data.sections || []) {
       for (const item of sec.items || []) {
         const tierObj = getScoreTierObj(item.finalTotal);
+        const sectionIds =
+          Array.isArray(item.categories) && item.categories.length
+            ? item.categories
+            : [sec.id];
+        const sectionName = sectionIds
+          .map((id) => SECTION_NAME_MAP[id] || sec.name)
+          .join(" · ");
         list.push({
           ...item,
           sectionId: sec.id,
-          sectionName: sec.name,
+          sectionIds,
+          sectionName,
           globalOrder: globalOrder++,
           tierObj,
           customTags: getCustomTags(item)
@@ -347,7 +382,7 @@
     const all = getAllItems();
     return state.activeSection === "all"
       ? all
-      : all.filter((item) => item.sectionId === state.activeSection);
+      : all.filter((item) => item.sectionIds.includes(state.activeSection));
   }
 
   function getFilteredSortedItems() {
@@ -519,15 +554,15 @@
   }
 
   function renderSectionTabs() {
-    const allCount = getAllItems().length;
+    const all = getAllItems();
     const tabsEl = document.getElementById("sectionTabs");
 
     const tabs = [
-      { id: "all", name: "全部作品", count: allCount },
+      { id: "all", name: "全部作品", count: all.length },
       ...(state.data.sections || []).map((s) => ({
         id: s.id,
         name: s.name,
-        count: (s.items || []).length
+        count: all.filter((item) => item.sectionIds.includes(s.id)).length
       }))
     ];
 
@@ -652,7 +687,8 @@
     const isTranscendent = tier.id === "transcendent" || isGoat;
     const isElite = tier.id === "elite";
     const isDaily = Boolean(item.dailyMode);
-    const isDistorted = Number(item.xp?.distortion || 0) >= 85;
+    const isXpBias = Boolean(item.xpBiasMode);
+    const isDistorted = !isXpBias && Number(item.xp?.distortion || 0) >= 85;
     const flavors = deriveFlavorTags(item);
 
     const reviewCharCount = String(item.review || "").replace(/\s+/g, "").length;
@@ -681,14 +717,22 @@
 
     const xpBarsHtml = XP_DIMENSIONS.map((dim) => {
       const val = Math.max(0, Math.min(100, Number(item.xp?.[dim.key] ?? 0)));
+      const isBiasFirst = isXpBias && dim.key === "distortion";
+      const dimLabelHtml = isBiasFirst
+        ? `偏好<sup class="daily-star">*</sup>`
+        : escapeHtml(dim.label);
+      const dimValHtml = isBiasFirst
+        ? `${val}<span class="daily-star-inline">*</span>`
+        : String(val);
+      const fillCls = isBiasFirst ? "xp-fill-bias" : dim.cls;
       return `
         <div class="dim-row">
           <div class="dim-row-meta">
-            <span>${escapeHtml(dim.label)}<span class="dim-weight">${dim.weight}</span></span>
-            <span class="dim-row-val">${val}</span>
+            <span>${dimLabelHtml}<span class="dim-weight">${dim.weight}</span></span>
+            <span class="dim-row-val">${dimValHtml}</span>
           </div>
           <div class="xp-track">
-            <div class="xp-fill ${dim.cls}" style="width: ${val}%"></div>
+            <div class="xp-fill ${fillCls}" style="width: ${val}%"></div>
           </div>
         </div>
       `;
@@ -816,7 +860,7 @@
           <div class="work-editorial">
             <div class="work-meta-row">
               <div class="work-meta-left">
-                <span class="section-pill">${escapeHtml(item.sectionName)}</span>
+                ${renderSectionPillHtml(item)}
                 ${renderCustomTagsHtml(item.customTags)}
                 <span class="author-tag">作者 · ${escapeHtml(item.author)}</span>
               </div>
@@ -880,6 +924,7 @@
               ${xpBarsHtml}
             </div>
             ${flavorHtml}
+            ${isXpBias ? `<p class="daily-mode-note">* 个人偏爱特例：原「扭曲度 / 重力（60%）」替换为「偏好*」计分。</p>` : ""}
           </div>
         </div>
       </article>
@@ -896,12 +941,16 @@
     const isTranscendent = tier.id === "transcendent" || isGoat;
     const isElite = tier.id === "elite";
     const isDaily = Boolean(item.dailyMode);
+    const isXpBias = Boolean(item.xpBiasMode);
     const distortion = Number(item.xp?.distortion ?? 0);
     const sweetness = Number(item.xp?.sweetness ?? 0);
     const scorePct = Math.min(100, (Number(item.finalTotal || 0) / 110) * 100).toFixed(1);
     const firstDimPill = isDaily
       ? `日常感* ${item.scores?.relationship ?? 0}*`
       : `关系性 ${item.scores?.relationship ?? 0}`;
+    const xpFirstPill = isXpBias
+      ? `偏好* ${distortion}*`
+      : `扭曲度 ${distortion}`;
 
     return `
       <article class="index-row tier-${tier.id} ${isGoat ? "is-goat" : ""} ${isTranscendent ? "is-transcendent" : ""} ${isElite ? "is-elite" : ""}" data-jump-order="${item.globalOrder}">
@@ -916,7 +965,7 @@
         />
         <div class="index-info">
           <div class="index-title-line">
-            <span class="section-pill">${escapeHtml(item.sectionName)}</span>
+            ${renderSectionPillHtml(item)}
             ${renderCustomTagsHtml(item.customTags, true)}
             <h3 class="index-title">${escapeHtml(item.title)}</h3>
             ${item.artStamp ? `<span class="index-art-stamp">${escapeHtml(item.artStamp)}</span>` : ""}
@@ -929,7 +978,7 @@
               ${escapeHtml(tier.label)}
             </span>
             <span class="index-mini-pill">${escapeHtml(firstDimPill)}</span>
-            <span class="index-mini-pill">扭曲度 ${distortion}</span>
+            <span class="index-mini-pill">${escapeHtml(xpFirstPill)}</span>
             <span class="index-mini-pill">糖度 ${sweetness}</span>
             <span class="index-jump-hint">点击展开完整评鉴 →</span>
           </div>
@@ -1460,6 +1509,25 @@
   }
 
   function bindEvents() {
+    // 卷首野榜免责声明小气泡
+    const bubbleBtn = document.getElementById("disclaimerBubbleBtn");
+    const bubbleCard = document.getElementById("disclaimerBubbleCard");
+    const bubbleClose = document.getElementById("disclaimerBubbleClose");
+    const setBubbleOpen = (open) => {
+      if (!bubbleBtn || !bubbleCard) return;
+      bubbleBtn.setAttribute("aria-expanded", String(open));
+      bubbleCard.hidden = !open;
+    };
+    if (bubbleBtn && bubbleCard) {
+      bubbleBtn.addEventListener("click", () => {
+        const isOpen = bubbleBtn.getAttribute("aria-expanded") === "true";
+        setBubbleOpen(!isOpen);
+      });
+    }
+    if (bubbleClose) {
+      bubbleClose.addEventListener("click", () => setBubbleOpen(false));
+    }
+
     // 评分说明折叠
     const rubricToggle = document.getElementById("rubricToggle");
     const rubricPanel = document.getElementById("rubricPanel");
@@ -1617,6 +1685,7 @@
       if (e.key === "Escape") {
         closeLightbox();
         closeTocDrawer();
+        setBubbleOpen(false);
       }
     });
 

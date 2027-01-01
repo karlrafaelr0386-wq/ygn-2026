@@ -835,6 +835,162 @@ body {
   text-transform: uppercase;
 }
 
+/* 卷首野榜免责声明交互小气泡 */
+.disclaimer-bubble-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 18px;
+}
+
+.disclaimer-bubble-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 136, 153, 0.36);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(254, 245, 248, 0.84) 60%, rgba(240, 248, 253, 0.86));
+  backdrop-filter: blur(10px);
+  color: #5b4550;
+  font-family: var(--font-serif);
+  font-size: 12.6px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px -14px rgba(154, 86, 108, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+
+.disclaimer-bubble-btn:hover {
+  transform: translateY(-1.5px);
+  border-color: rgba(212, 136, 153, 0.62);
+  box-shadow: 0 12px 26px -14px rgba(154, 86, 108, 0.42);
+}
+
+.disclaimer-bubble-btn[aria-expanded="true"] {
+  border-color: rgba(74, 143, 166, 0.48);
+  color: var(--bird-blue-deep);
+}
+
+.bubble-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e58ca3, #6bb3cb);
+  box-shadow: 0 0 0 3px rgba(229, 140, 163, 0.22);
+  flex-shrink: 0;
+}
+
+.bubble-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--sakura-deep);
+  flex-shrink: 0;
+}
+
+.disclaimer-bubble-btn[aria-expanded="true"] .bubble-icon {
+  color: var(--bird-blue-deep);
+}
+
+.bubble-chevron {
+  width: 6px;
+  height: 6px;
+  border-right: 1.35px solid currentColor;
+  border-bottom: 1.35px solid currentColor;
+  transform: rotate(45deg) translateY(-1.5px);
+  transition: transform 0.24s ease;
+  opacity: 0.72;
+}
+
+.disclaimer-bubble-btn[aria-expanded="true"] .bubble-chevron {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.disclaimer-bubble-card {
+  position: relative;
+  margin-top: 12px;
+  width: min(580px, 94vw);
+  padding: 16px 22px 18px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94), rgba(253, 247, 250, 0.9) 55%, rgba(244, 250, 254, 0.92));
+  border: 1px solid rgba(212, 136, 153, 0.34);
+  box-shadow: 0 18px 40px -22px rgba(74, 96, 118, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  text-align: left;
+  animation: fadeSlideDown 0.24s ease;
+}
+
+.disclaimer-bubble-card[hidden] {
+  display: none;
+}
+
+.disclaimer-bubble-card::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgba(255, 253, 254, 0.95);
+  border-top: 1px solid rgba(212, 136, 153, 0.34);
+  border-left: 1px solid rgba(212, 136, 153, 0.34);
+}
+
+.bubble-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.bubble-card-badge {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--sakura-deep);
+}
+
+.bubble-card-close {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 143, 166, 0.22);
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.bubble-card-close:hover {
+  color: var(--bird-blue-deep);
+  border-color: rgba(74, 143, 166, 0.45);
+  background: #ffffff;
+}
+
+.bubble-card-text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink);
+  letter-spacing: 0.03em;
+}
+
+.bubble-card-sub {
+  margin: 8px 0 0;
+  font-family: var(--font-serif);
+  font-size: 12.8px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  letter-spacing: 0.03em;
+}
+
 /* 评分权重折叠抽屉 */
 .rubric-wrap {
   margin-top: 22px;
@@ -1579,50 +1735,6 @@ body {
   pointer-events: none;
 }
 
-/* YGN GOAT 终极神格装帧（104–110分：星耀流金青虹） */
-.work-card.is-goat {
-  outline: 1.5px solid rgba(188, 134, 46, 0.62);
-  box-shadow:
-    0 32px 76px -28px rgba(132, 88, 28, 0.34),
-    0 8px 26px -8px rgba(154, 118, 204, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.98);
-  background: linear-gradient(
-    145deg,
-    rgba(255, 254, 248, 0.96) 0%,
-    rgba(253, 247, 254, 0.92) 48%,
-    rgba(252, 244, 224, 0.93) 100%
-  );
-}
-
-.work-card.is-goat .card-top-ribbon {
-  height: 5.5px;
-  background: linear-gradient(90deg, #c28725, #f5da8b 20%, #e79bc2 42%, #76c8e8 66%, #9d85dc 84%, #c28725);
-  background-size: 220% 100%;
-  animation: foilShimmer 5.2s linear infinite;
-}
-
-.cover-crown-tag.is-goat-crown {
-  background: linear-gradient(135deg, #c88c28, #b25d94 58%, #4d86c6);
-  box-shadow: 0 6px 16px -4px rgba(142, 86, 46, 0.65);
-  letter-spacing: 0.14em;
-  font-family: var(--font-display);
-  font-weight: 700;
-}
-
-.flavor-tag.is-goat {
-  color: #7d4c0e;
-  border-color: rgba(184, 130, 44, 0.48);
-  background: linear-gradient(135deg, rgba(255, 248, 226, 0.96), rgba(248, 238, 254, 0.9));
-  font-weight: 600;
-}
-
-.index-tier-pill.tier-goat {
-  color: #7d4c0e;
-  border-color: rgba(184, 130, 44, 0.54);
-  background: linear-gradient(135deg, rgba(255, 249, 230, 0.96), rgba(248, 238, 254, 0.92));
-  font-weight: 600;
-}
-
 /* 殿堂超格作品专属装帧（100–104分：香槟金箔流光装帧） */
 .work-card.is-transcendent {
   outline-color: rgba(184, 136, 52, 0.46);
@@ -1649,6 +1761,43 @@ body {
   opacity: 0.65;
   width: 17px;
   height: 17px;
+}
+
+/* YGN GOAT 终极神格装帧（104–110分：星耀流金青虹，置于 is-transcendent 之后确保完整覆盖） */
+.work-card.is-goat {
+  outline: 1.5px solid rgba(188, 134, 46, 0.62);
+  box-shadow:
+    0 32px 76px -28px rgba(132, 88, 28, 0.34),
+    0 8px 26px -8px rgba(154, 118, 204, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 254, 248, 0.96) 0%,
+    rgba(253, 247, 254, 0.92) 48%,
+    rgba(252, 244, 224, 0.93) 100%
+  );
+}
+
+.cover-crown-tag.is-goat-crown {
+  background: linear-gradient(135deg, #c88c28, #b25d94 58%, #4d86c6);
+  box-shadow: 0 6px 16px -4px rgba(142, 86, 46, 0.65);
+  letter-spacing: 0.14em;
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.flavor-tag.is-goat {
+  color: #7d4c0e;
+  border-color: rgba(184, 130, 44, 0.48);
+  background: linear-gradient(135deg, rgba(255, 248, 226, 0.96), rgba(248, 238, 254, 0.9));
+  font-weight: 600;
+}
+
+.index-tier-pill.tier-goat {
+  color: #7d4c0e;
+  border-color: rgba(184, 130, 44, 0.54);
+  background: linear-gradient(135deg, rgba(255, 249, 230, 0.96), rgba(248, 238, 254, 0.92));
+  font-weight: 600;
 }
 
 /* 至臻甄选作品专属装帧（96–100分：珠光樱紫青虹装帧） */
@@ -1695,6 +1844,13 @@ body {
   background: linear-gradient(90deg, #b88735, #ebd091 25%, #e5b2bc 50%, #8bc2d8 75%, #b88735);
   background-size: 200% 100%;
   animation: foilShimmer 7.5s linear infinite;
+}
+
+.work-card.is-goat .card-top-ribbon {
+  height: 5.5px;
+  background: linear-gradient(90deg, #c28725, #f5da8b 20%, #e79bc2 42%, #76c8e8 66%, #9d85dc 84%, #c28725);
+  background-size: 220% 100%;
+  animation: foilShimmer 5.2s linear infinite;
 }
 
 /* 高重力/扭曲作品左下角暮色紫霞暗晕 */
@@ -2093,6 +2249,13 @@ body {
   letter-spacing: 0.08em;
   color: var(--bird-blue-deep);
   background: var(--bird-blue-soft);
+}
+
+.section-pill.is-dual {
+  color: #4b4785;
+  background: linear-gradient(135deg, rgba(164, 212, 232, 0.34), rgba(186, 174, 228, 0.34));
+  border: 1px solid rgba(114, 118, 186, 0.28);
+  font-weight: 500;
 }
 
 /* 自定义作品标签徽章（如 BG） */
@@ -2807,6 +2970,10 @@ body {
 
 .xp-fill-distortion {
   background: linear-gradient(90deg, #98a8c4, #7e699a 54%, #ba6c82);
+}
+
+.xp-fill-bias {
+  background: linear-gradient(90deg, #efd596, #e69aa8 56%, #c68634);
 }
 
 .xp-fill-sweetness {
