@@ -158,6 +158,11 @@
     return Number(num || 0).toFixed(2);
   }
 
+  function formatSignedScore(num) {
+    const n = Number(num || 0);
+    return n < 0 ? n.toFixed(2) : `+${n.toFixed(2)}`;
+  }
+
   function getScoreTierObj(finalTotal) {
     const score = Number(finalTotal || 0);
     return SCORE_TIERS.find((t) => t.match(score)) || SCORE_TIERS[SCORE_TIERS.length - 1];
@@ -172,7 +177,7 @@
     return tags
       .map((tag) => {
         const lower = String(tag).toLowerCase();
-        const extraCls = lower === "bg" ? "is-bg" : "";
+        const extraCls = lower === "bg" ? "is-bg" : lower === "gl" ? "is-gl" : "";
         return `<span class="custom-tag-pill ${extraCls} ${compact ? "is-compact" : ""}">${escapeHtml(tag)}</span>`;
       })
       .join("");
@@ -191,8 +196,10 @@
      根据作品评分自动提炼风味印签（不侵入原始数据）
      ------------------------------------------------------------------------ */
   function deriveFlavorTags(item) {
+    if (item.noDimensions) return [];
     const tags = [];
     const finalTotal = Number(item.finalTotal || 0);
+    const xpTotal = Number(item.xpTotal || 0);
     const isXpBias = Boolean(item.xpBiasMode);
     const distortion = Number(item.xp?.distortion || 0);
     const sweetness = Number(item.xp?.sweetness || 0);
@@ -208,7 +215,9 @@
       tags.push({ text: "至臻甄选", cls: "is-elite" });
     }
 
-    if (isXpBias) {
+    if (xpTotal < 0) {
+      tags.push({ text: "负分雷区", cls: "is-negative" });
+    } else if (isXpBias) {
       if (distortion >= 75) {
         tags.push({ text: "私心偏爱", cls: "is-gold" });
       }
@@ -220,14 +229,16 @@
       tags.push({ text: "零胃痛清甜", cls: "is-sweet" });
     }
 
-    if (!isXpBias && sweetness >= 80 && distortion >= 70) {
-      tags.push({ text: "刀里藏糖", cls: "is-sweet" });
-    } else if (sweetness >= 95) {
-      tags.push({ text: "满糖暴击", cls: "is-sweet" });
-    } else if (sweetness >= 85) {
-      tags.push({ text: "高糖心动", cls: "is-sweet" });
-    } else if (sweetness <= 30) {
-      tags.push({ text: "暗黑致郁", cls: "is-gravity" });
+    if (xpTotal >= 0) {
+      if (!isXpBias && sweetness >= 80 && distortion >= 70) {
+        tags.push({ text: "刀里藏糖", cls: "is-sweet" });
+      } else if (sweetness >= 95) {
+        tags.push({ text: "满糖暴击", cls: "is-sweet" });
+      } else if (sweetness >= 85) {
+        tags.push({ text: "高糖心动", cls: "is-sweet" });
+      } else if (!isXpBias && distortion >= 70 && sweetness <= 30) {
+        tags.push({ text: "暗黑致郁", cls: "is-gravity" });
+      }
     }
 
     if (atm >= 100) {
@@ -246,7 +257,25 @@
   /* ------------------------------------------------------------------------
      纯 SVG 六维水彩渐变雷达图（含顶点分值注记与柔光层）
      ------------------------------------------------------------------------ */
-  function buildRadarSvg(scores, tierId, uid, dailyMode = false) {
+  function getFirstDimMeta(item) {
+    if (item.firstDimMode === "score") {
+      return {
+        isStar: true,
+        shortLabel: item.firstDimLabel || "特例",
+        note: "* 第一维星号特例：本作不适用「关系性」与「日常感」，此处星号分值单纯用于综合打分计入 25% 权重。"
+      };
+    }
+    if (item.dailyMode || item.firstDimMode === "daily") {
+      return {
+        isStar: true,
+        shortLabel: item.firstDimLabel || "日常感",
+        note: "* 第一维星号特例：原「关系性（25%）」维度替换为「日常感*」（非恋爱向作品亦可能单纯作为打分占位项使用）。"
+      };
+    }
+    return { isStar: false, shortLabel: "关系性", note: "" };
+  }
+
+  function buildRadarSvg(scores, tierId, uid, firstDimMeta = null) {
     const cx = 148;
     const cy = 132;
     const maxR = 72;
@@ -316,10 +345,10 @@
 
     const labels = BASE_DIMENSIONS.map((dim, i) => {
       const p = getPoint(i, 1.24);
-      const isDailyFirst = dailyMode && dim.key === "relationship";
-      const shortLabel = isDailyFirst ? "日常感*" : (RADAR_SHORT_LABELS[dim.key] || dim.label);
+      const isStarFirst = Boolean(firstDimMeta && firstDimMeta.isStar) && dim.key === "relationship";
+      const shortLabel = isStarFirst ? `${firstDimMeta.shortLabel}*` : (RADAR_SHORT_LABELS[dim.key] || dim.label);
       const val = Math.round(Number(scores[dim.key] || 0));
-      const valDisplay = isDailyFirst ? `${val}*` : String(val);
+      const valDisplay = isStarFirst ? `${val}*` : String(val);
       let anchor = "middle";
       if (p.x < cx - 18) anchor = "end";
       else if (p.x > cx + 18) anchor = "start";
@@ -421,7 +450,7 @@
         copy.sort((a, b) => b.finalTotal - a.finalTotal || a.globalOrder - b.globalOrder);
         break;
       case "baseDesc":
-        copy.sort((a, b) => b.baseTotal - a.baseTotal || b.finalTotal - a.finalTotal);
+        copy.sort((a, b) => (b.noDimensions ? b.finalTotal : b.baseTotal) - (a.noDimensions ? a.finalTotal : a.baseTotal) || b.finalTotal - a.finalTotal);
         break;
       case "distortionDesc":
         copy.sort((a, b) => (b.xp?.distortion || 0) - (a.xp?.distortion || 0) || b.finalTotal - a.finalTotal);
@@ -627,7 +656,7 @@
         const active = state.activeTag === tag;
         return `
           <button
-            class="filter-pill is-tag-pill ${tag.toLowerCase() === "bg" ? "is-bg-filter" : ""} ${active ? "is-active" : ""}"
+            class="filter-pill is-tag-pill ${tag.toLowerCase() === "bg" ? "is-bg-filter" : tag.toLowerCase() === "gl" ? "is-gl-filter" : ""} ${active ? "is-active" : ""}"
             type="button"
             data-tag-filter="${escapeHtml(tag)}"
           >
@@ -666,18 +695,88 @@
      渲染单张画册跨页作品卡（Magazine Spread Layout）
      ------------------------------------------------------------------------ */
   function formatReviewParagraphs(reviewText) {
-    return String(reviewText || "")
+    const blocks = String(reviewText || "")
       .split(/\n\s*\n/)
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .map((p) => {
-        const isQuote = /^「[\s\S]+」$/.test(p);
-        if (isQuote) {
-          return `<p class="review-quote-line">${escapeHtml(p)}</p>`;
+      .map((b) => b.trim())
+      .filter(Boolean);
+
+    const htmlParts = [];
+    for (const block of blocks) {
+      const lines = block
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+
+        if (/^第[一二三四五六七八九十百]+乐章[——\-—：:].+$/.test(line)) {
+          htmlParts.push(`<h3 class="review-movement-title">${escapeHtml(line)}</h3>`);
+          i++;
+          continue;
         }
-        return `<p>${escapeHtml(p)}</p>`;
-      })
-      .join("");
+
+        if (/^「[\s\S]+」$/.test(line)) {
+          const quoteGroup = [];
+          while (i < lines.length && /^「[\s\S]+」$/.test(lines[i])) {
+            quoteGroup.push(lines[i]);
+            i++;
+          }
+          if (quoteGroup.length === 1) {
+            htmlParts.push(`<p class="review-quote-line">${escapeHtml(quoteGroup[0])}</p>`);
+          } else {
+            htmlParts.push(
+              `<div class="review-quote-block">${quoteGroup
+                .map((q) => `<p class="review-quote-item">${escapeHtml(q)}</p>`)
+                .join("")}</div>`
+            );
+          }
+          continue;
+        }
+
+        const isShortLineBreak = lines.length > 1;
+        const cls = isShortLineBreak ? ' class="review-verse-line"' : "";
+        htmlParts.push(`<p${cls}>${escapeHtml(line)}</p>`);
+        i++;
+      }
+    }
+
+    return htmlParts.join("");
+  }
+
+  function parseReviewMovements(reviewText) {
+    const raw = String(reviewText || "").trim();
+    if (!raw) return null;
+    const lines = raw.split(/\r?\n/);
+    const headingRe = /^第[一二三四五六七八九十百]+乐章[——\-—：:].+$/;
+    const movements = [];
+    const introLines = [];
+    let current = null;
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (headingRe.test(trimmed)) {
+        if (current) movements.push(current);
+        current = { title: trimmed, lines: [] };
+      } else if (current) {
+        current.lines.push(line);
+      } else {
+        introLines.push(line);
+      }
+    }
+    if (current) movements.push(current);
+    if (movements.length < 2) return null;
+
+    const romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+    return {
+      introHtml: introLines.join("\n").trim() ? formatReviewParagraphs(introLines.join("\n")) : "",
+      movements: movements.map((m, idx) => ({
+        num: romans[idx] || String(idx + 1).padStart(2, "0"),
+        title: m.title,
+        bodyHtml: formatReviewParagraphs(m.lines.join("\n"))
+      }))
+    };
   }
 
   function renderEditorialCard(item, idx) {
@@ -686,22 +785,23 @@
     const isGoat = tier.id === "goat";
     const isTranscendent = tier.id === "transcendent" || isGoat;
     const isElite = tier.id === "elite";
-    const isDaily = Boolean(item.dailyMode);
+    const firstDimMeta = getFirstDimMeta(item);
     const isXpBias = Boolean(item.xpBiasMode);
     const isDistorted = !isXpBias && Number(item.xp?.distortion || 0) >= 85;
     const flavors = deriveFlavorTags(item);
 
     const reviewCharCount = String(item.review || "").replace(/\s+/g, "").length;
     const reviewBodyId = `review-body-${item.globalOrder}`;
-    const paragraphs = formatReviewParagraphs(item.review);
+    const movementData = parseReviewMovements(item.review);
+    const paragraphs = movementData ? "" : formatReviewParagraphs(item.review);
 
     const baseBarsHtml = BASE_DIMENSIONS.map((dim) => {
       const val = Math.max(0, Math.min(100, Number(item.scores?.[dim.key] ?? 0)));
-      const isDailyFirst = isDaily && dim.key === "relationship";
-      const dimLabelHtml = isDailyFirst
-        ? `日常感<sup class="daily-star">*</sup>`
+      const isStarFirst = firstDimMeta.isStar && dim.key === "relationship";
+      const dimLabelHtml = isStarFirst
+        ? `${escapeHtml(firstDimMeta.shortLabel)}<sup class="daily-star">*</sup>`
         : escapeHtml(dim.label);
-      const dimValHtml = isDailyFirst ? `${val}<span class="daily-star-inline">*</span>` : String(val);
+      const dimValHtml = isStarFirst ? `${val}<span class="daily-star-inline">*</span>` : String(val);
       return `
         <div class="dim-row">
           <div class="dim-row-meta">
@@ -715,24 +815,30 @@
       `;
     }).join("");
 
-    const xpBarsHtml = XP_DIMENSIONS.map((dim) => {
-      const val = Math.max(0, Math.min(100, Number(item.xp?.[dim.key] ?? 0)));
+    const isNoDim = Boolean(item.noDimensions);
+    const xpTotalNum = Number(item.xpTotal || 0);
+    const isNegXp = !isNoDim && xpTotalNum < 0;
+
+    const xpBarsHtml = isNoDim ? "" : XP_DIMENSIONS.map((dim) => {
+      const rawVal = Number(item.xp?.[dim.key] ?? 0);
+      const isNegVal = rawVal < 0;
+      const barPct = Math.min(100, Math.abs(rawVal));
       const isBiasFirst = isXpBias && dim.key === "distortion";
       const dimLabelHtml = isBiasFirst
         ? `偏好<sup class="daily-star">*</sup>`
         : escapeHtml(dim.label);
       const dimValHtml = isBiasFirst
-        ? `${val}<span class="daily-star-inline">*</span>`
-        : String(val);
-      const fillCls = isBiasFirst ? "xp-fill-bias" : dim.cls;
+        ? `${rawVal}<span class="daily-star-inline">*</span>`
+        : String(rawVal);
+      const fillCls = isNegVal ? "xp-fill-negative" : isBiasFirst ? "xp-fill-bias" : dim.cls;
       return `
         <div class="dim-row">
           <div class="dim-row-meta">
             <span>${dimLabelHtml}<span class="dim-weight">${dim.weight}</span></span>
-            <span class="dim-row-val">${dimValHtml}</span>
+            <span class="dim-row-val ${isNegVal ? "is-negative" : ""}">${dimValHtml}</span>
           </div>
           <div class="xp-track">
-            <div class="xp-fill ${fillCls}" style="width: ${val}%"></div>
+            <div class="xp-fill ${fillCls}" style="width: ${barPct}%"></div>
           </div>
         </div>
       `;
@@ -845,14 +951,25 @@
               </div>
               <div class="score-range-note">${escapeHtml(tier.range)}段位</div>
               <div class="score-breakdown">
+                ${
+                  isNoDim
+                    ? `
+                <div class="score-break-item is-special-direct">
+                  <span>特别评定</span>
+                  <strong>无六维直评</strong>
+                </div>
+                    `
+                    : `
                 <div class="score-break-item">
                   <span>基础综合分</span>
                   <strong>${formatScore(item.baseTotal)}</strong>
                 </div>
-                <div class="score-break-item is-xp">
+                <div class="score-break-item is-xp ${isNegXp ? "is-negative" : ""}">
                   <span>个人 XP 加成</span>
-                  <strong>+${formatScore(item.xpTotal)}</strong>
+                  <strong>${formatSignedScore(item.xpTotal)}</strong>
                 </div>
+                    `
+                }
               </div>
             </div>
           </aside>
@@ -874,7 +991,49 @@
             ${item.originalTitle ? `<p class="work-original-title">${escapeHtml(item.originalTitle)}</p>` : ""}
 
             <blockquote class="work-lead">${escapeHtml(item.lead)}</blockquote>
+            ${
+              item.curatorMotto
+                ? `<div class="curator-motto"><span class="curator-motto-tag">YGN 评分基准</span><span class="curator-motto-text">${escapeHtml(item.curatorMotto)}</span></div>`
+                : ""
+            }
 
+            ${
+              movementData
+                ? `
+            <div class="work-review has-movements">
+              ${movementData.introHtml ? `<div class="movement-intro">${movementData.introHtml}</div>` : ""}
+              <div class="movement-list">
+                ${movementData.movements
+                  .map((m, mIdx) => {
+                    const panelId = `movement-panel-${item.globalOrder}-${mIdx}`;
+                    return `
+                      <div class="movement-item" data-movement-item data-movement-step="${mIdx + 1}">
+                        <button
+                          class="movement-trigger"
+                          type="button"
+                          aria-expanded="false"
+                          aria-controls="${panelId}"
+                        >
+                          <span class="movement-num">${escapeHtml(m.num)}</span>
+                          <span class="movement-heading">${escapeHtml(m.title)}</span>
+                          <span class="movement-action">
+                            <span class="movement-state">展开</span>
+                            <span class="movement-chevron" aria-hidden="true"></span>
+                          </span>
+                        </button>
+                        <div class="movement-panel" id="${panelId}" hidden>
+                          <div class="movement-panel-inner">
+                            ${m.bodyHtml}
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+                `
+                : `
             <div class="work-review" data-review-collapsible>
               <div class="work-review-body" id="${reviewBodyId}">
                 ${paragraphs}
@@ -892,12 +1051,25 @@
                 </button>
               </div>
             </div>
+                `
+            }
 
             ${spoilerHtml}
           </div>
         </div>
 
         <!-- 下层跨页数据展板：六维基础剖析 + 个人 XP 倾向 -->
+        ${
+          isNoDim
+            ? `
+        <div class="card-analytics-strip is-no-dim">
+          <div class="no-dimensions-panel">
+            <span class="no-dim-badge">非娱乐向特别评定</span>
+            <p class="no-dim-text">${escapeHtml(item.noDimensionsNote || "本作不属于常规娱乐向消费品，不作六维基础拆解与个人 XP 加成计算，由 Yoroizuka 直接授予最终评定分。")}</p>
+          </div>
+        </div>
+            `
+            : `
         <div class="card-analytics-strip">
           <div class="analytics-panel">
             <div class="analytics-head">
@@ -906,19 +1078,19 @@
             </div>
             <div class="base-analytics-body">
               <div class="radar-wrap">
-                ${buildRadarSvg(item.scores || {}, tier.id, item.globalOrder, isDaily)}
+                ${buildRadarSvg(item.scores || {}, tier.id, item.globalOrder, firstDimMeta)}
               </div>
               <div class="base-bars">
                 ${baseBarsHtml}
               </div>
             </div>
-            ${isDaily ? `<p class="daily-mode-note">* 日常向作品特例：原「关系性（25%）」维度替换为「日常感*」计分。</p>` : ""}
+            ${firstDimMeta.isStar ? `<p class="daily-mode-note">${escapeHtml(firstDimMeta.note)}</p>` : ""}
           </div>
 
           <div class="analytics-panel is-xp-panel">
             <div class="analytics-head">
               <h3 class="analytics-title">个人 XP 审美倾向</h3>
-              <span class="analytics-sub">+${formatScore(item.xpTotal)}</span>
+              <span class="analytics-sub ${isNegXp ? "is-negative" : ""}">${formatSignedScore(item.xpTotal)}</span>
             </div>
             <div class="xp-bars">
               ${xpBarsHtml}
@@ -927,6 +1099,8 @@
             ${isXpBias ? `<p class="daily-mode-note">* 个人偏爱特例：原「扭曲度 / 重力（60%）」替换为「偏好*」计分。</p>` : ""}
           </div>
         </div>
+            `
+        }
       </article>
     `;
   }
@@ -940,17 +1114,28 @@
     const isGoat = tier.id === "goat";
     const isTranscendent = tier.id === "transcendent" || isGoat;
     const isElite = tier.id === "elite";
-    const isDaily = Boolean(item.dailyMode);
+    const isNoDim = Boolean(item.noDimensions);
+    const firstDimMeta = getFirstDimMeta(item);
     const isXpBias = Boolean(item.xpBiasMode);
     const distortion = Number(item.xp?.distortion ?? 0);
     const sweetness = Number(item.xp?.sweetness ?? 0);
     const scorePct = Math.min(100, (Number(item.finalTotal || 0) / 110) * 100).toFixed(1);
-    const firstDimPill = isDaily
-      ? `日常感* ${item.scores?.relationship ?? 0}*`
+    const firstDimPill = firstDimMeta.isStar
+      ? `${firstDimMeta.shortLabel}* ${item.scores?.relationship ?? 0}*`
       : `关系性 ${item.scores?.relationship ?? 0}`;
     const xpFirstPill = isXpBias
       ? `偏好* ${distortion}*`
       : `扭曲度 ${distortion}`;
+    const indexMiniMetricsHtml = isNoDim
+      ? `<span class="index-mini-pill">非娱乐向直评 · 无六维拆解</span>`
+      : `
+            <span class="index-mini-pill">${escapeHtml(firstDimPill)}</span>
+            <span class="index-mini-pill">${escapeHtml(xpFirstPill)}</span>
+            <span class="index-mini-pill">糖度 ${sweetness}</span>
+      `;
+    const indexSubScoresHtml = isNoDim
+      ? `特别评定 · 独立文学直给`
+      : `基础 ${formatScore(item.baseTotal)} · XP ${formatSignedScore(item.xpTotal)}`;
 
     return `
       <article class="index-row tier-${tier.id} ${isGoat ? "is-goat" : ""} ${isTranscendent ? "is-transcendent" : ""} ${isElite ? "is-elite" : ""}" data-jump-order="${item.globalOrder}">
@@ -977,9 +1162,7 @@
               <span class="tier-dot-inline tier-dot-${tier.id}"></span>
               ${escapeHtml(tier.label)}
             </span>
-            <span class="index-mini-pill">${escapeHtml(firstDimPill)}</span>
-            <span class="index-mini-pill">${escapeHtml(xpFirstPill)}</span>
-            <span class="index-mini-pill">糖度 ${sweetness}</span>
+            ${indexMiniMetricsHtml}
             <span class="index-jump-hint">点击展开完整评鉴 →</span>
           </div>
         </div>
@@ -987,7 +1170,7 @@
           <span class="index-ygn-tag">${tier.seal}</span>
           <div class="index-final">${formatScore(item.finalTotal)}</div>
           <div class="index-score-bar"><span style="width: ${scorePct}%"></span></div>
-          <div class="index-sub-scores">基础 ${formatScore(item.baseTotal)} · XP +${formatScore(item.xpTotal)}</div>
+          <div class="index-sub-scores">${indexSubScoresHtml}</div>
         </div>
       </article>
     `;
@@ -1630,6 +1813,19 @@
       const reviewToggleBtn = e.target.closest(".review-toggle-btn");
       if (reviewToggleBtn) {
         toggleReviewCollapse(reviewToggleBtn);
+        return;
+      }
+
+      const movementBtn = e.target.closest(".movement-trigger");
+      if (movementBtn) {
+        const expanded = movementBtn.getAttribute("aria-expanded") === "true";
+        const itemWrap = movementBtn.closest("[data-movement-item]");
+        const panel = movementBtn.nextElementSibling;
+        const stateLabel = movementBtn.querySelector(".movement-state");
+        movementBtn.setAttribute("aria-expanded", String(!expanded));
+        if (itemWrap) itemWrap.classList.toggle("is-open", !expanded);
+        if (panel) panel.hidden = expanded;
+        if (stateLabel) stateLabel.textContent = expanded ? "展开" : "收起";
         return;
       }
 
