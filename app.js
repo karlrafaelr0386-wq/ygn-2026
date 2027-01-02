@@ -114,19 +114,36 @@
     all: "COMPLETE ARCHIVE",
     manga: "MANGA COLLECTION",
     novel: "LIGHT NOVEL COLLECTION",
-    anime: "ANIME COLLECTION"
+    anime: "ANIME COLLECTION",
+    community: "COMMUNITY RECOMMENDATIONS · LIVE"
   };
 
   const SECTION_NAME_MAP = {
     manga: "漫画区",
     novel: "小说区",
-    anime: "动漫区"
+    anime: "动漫区",
+    community: "访客安利"
   };
 
   const SECTION_SHORT_MAP = {
     manga: "漫画",
     novel: "小说",
-    anime: "动漫"
+    anime: "动漫",
+    other: "游戏·其他"
+  };
+
+  const REC_CATEGORIES = [
+    { id: "manga", label: "漫画", en: "MANGA" },
+    { id: "novel", label: "小说", en: "NOVEL" },
+    { id: "anime", label: "动画", en: "ANIME" },
+    { id: "other", label: "游戏·其他", en: "ARCHIVE" }
+  ];
+
+  const REC_CATEGORY_MAP = {
+    manga: { label: "漫画", en: "MANGA" },
+    novel: { label: "小说", en: "NOVEL" },
+    anime: { label: "动画", en: "ANIME" },
+    other: { label: "游戏·其他", en: "ARCHIVE" }
   };
 
   const state = {
@@ -138,6 +155,25 @@
     sortBy: "order",
     viewMode: "editorial"
   };
+
+  const recState = {
+    items: [],
+    loaded: false,
+    loading: false,
+    error: "",
+    composerOpen: false,
+    userToggledComposer: false,
+    activeCategory: "all",
+    activeTag: "all",
+    sortBy: "latest",
+    uploadedCoverData: "",
+    uploadedCoverInfo: "",
+    lastSubmitAt: 0,
+    likedIds: new Set(),
+    likingIds: new Set()
+  };
+
+  const LIKED_RECS_STORAGE_KEY = "ygn_2026_liked_recs";
 
   const REVIEW_COLLAPSED_HEIGHT = 316;
   const REVIEW_OVERFLOW_TOLERANCE = 68;
@@ -620,25 +656,43 @@
         id: s.id,
         name: s.name,
         count: all.filter((item) => item.sectionIds.includes(s.id)).length
-      }))
+      })),
+      { id: "community", name: "访客安利", count: recState.items.length, isCommunity: true }
     ];
 
     tabsEl.innerHTML = tabs
       .map(
         (t) => `
           <button
-            class="tab-btn ${state.activeSection === t.id ? "is-active" : ""}"
+            class="tab-btn ${t.isCommunity ? "is-community-tab" : ""} ${state.activeSection === t.id ? "is-active" : ""}"
             type="button"
             role="tab"
             aria-selected="${state.activeSection === t.id}"
             data-section="${escapeHtml(t.id)}"
           >
             <span>${escapeHtml(t.name)}</span>
-            <span class="tab-count">${t.count}</span>
+            <span class="tab-count" ${t.isCommunity ? 'id="communityTabCount"' : ""}>${t.count}</span>
           </button>
         `
       )
       .join("");
+  }
+
+  function updateCommunityBadges() {
+    const count = recState.items.length;
+    const tabBadge = document.getElementById("communityTabCount");
+    if (tabBadge) tabBadge.textContent = String(count);
+
+    const heroBadge = document.getElementById("heroCommunityCount");
+    if (heroBadge) {
+      if (count > 0) {
+        heroBadge.textContent = `${count} 部`;
+        heroBadge.hidden = false;
+      } else {
+        heroBadge.textContent = "";
+        heroBadge.hidden = true;
+      }
+    }
   }
 
   function renderTierFilterBar() {
@@ -1523,6 +1577,18 @@
   }
 
   function resetAllFilters() {
+    if (state.activeSection === "community") {
+      recState.activeCategory = "all";
+      recState.activeTag = "all";
+      state.searchQuery = "";
+      const searchInput = document.getElementById("searchInput");
+      const searchClear = document.getElementById("searchClear");
+      if (searchInput) searchInput.value = "";
+      if (searchClear) searchClear.hidden = true;
+      renderCommunityFilterBar();
+      renderCommunityListOnly();
+      return;
+    }
     state.activeTier = "all";
     state.activeTag = "all";
     state.searchQuery = "";
@@ -1537,6 +1603,16 @@
      主渲染入口
      ------------------------------------------------------------------------ */
   function renderWorks() {
+    const dockEl = document.querySelector(".control-dock");
+    if (dockEl) {
+      dockEl.classList.toggle("is-community-mode", state.activeSection === "community");
+    }
+
+    if (state.activeSection === "community") {
+      renderCommunityStage();
+      return;
+    }
+
     const secItems = getSectionItems();
     const items = getFilteredSortedItems();
     const container = document.getElementById("worksContainer");
@@ -1566,6 +1642,7 @@
     renderTocList(items.length ? items : getAllItems());
 
     container.classList.toggle("is-index-view", state.viewMode === "index");
+    container.classList.remove("is-community-view");
 
     if (items.length === 0) {
       container.innerHTML = renderEmptyState(currentSectionName, secItems.length > 0 && isFiltered);
@@ -1812,7 +1889,12 @@
       searchInput.addEventListener("input", (e) => {
         state.searchQuery = e.target.value;
         if (searchClear) searchClear.hidden = !state.searchQuery.trim();
-        renderWorks();
+        if (state.activeSection === "community") {
+          renderCommunityFilterBar();
+          renderCommunityListOnly();
+        } else {
+          renderWorks();
+        }
       });
     }
     if (searchClear) {
@@ -1823,15 +1905,51 @@
           searchInput.focus();
         }
         searchClear.hidden = true;
-        renderWorks();
+        if (state.activeSection === "community") {
+          renderCommunityFilterBar();
+          renderCommunityListOnly();
+        } else {
+          renderWorks();
+        }
       });
     }
 
-    // 段位与标签筛选栏
+    // 段位、标签与访客安利筛选栏
     document.getElementById("tierFilterBar")?.addEventListener("click", (e) => {
       const resetBtn = e.target.closest("[data-reset-filters]");
       if (resetBtn) {
         resetAllFilters();
+        return;
+      }
+
+      const recCatBtn = e.target.closest("[data-rec-cat-filter]");
+      if (recCatBtn) {
+        const val = recCatBtn.dataset.recCatFilter;
+        if (val === "all") {
+          recState.activeCategory = "all";
+          recState.activeTag = "all";
+        } else {
+          recState.activeCategory = recState.activeCategory === val ? "all" : val;
+        }
+        renderCommunityFilterBar();
+        renderCommunityListOnly();
+        return;
+      }
+
+      const recTagBtn = e.target.closest("[data-rec-tag-filter]");
+      if (recTagBtn) {
+        const val = recTagBtn.dataset.recTagFilter;
+        recState.activeTag = recState.activeTag === val ? "all" : val;
+        renderCommunityFilterBar();
+        renderCommunityListOnly();
+        return;
+      }
+
+      const recSortBtn = e.target.closest("[data-rec-sort]");
+      if (recSortBtn) {
+        recState.sortBy = recSortBtn.dataset.recSort;
+        renderCommunityFilterBar();
+        renderCommunityListOnly();
         return;
       }
 
@@ -1853,6 +1971,19 @@
         const val = tagBtn.dataset.tagFilter;
         state.activeTag = state.activeTag === val ? "all" : val;
         renderWorks();
+      }
+    });
+
+    // stageMeta 内访客安利墙快捷操作（展开投稿 / 刷新榜单）
+    document.getElementById("stageMeta")?.addEventListener("click", (e) => {
+      if (e.target.closest("[data-toggle-rec-composer]")) {
+        recState.userToggledComposer = true;
+        recState.composerOpen = !recState.composerOpen;
+        syncCommunityComposerVisibility();
+        return;
+      }
+      if (e.target.closest("[data-refresh-recs]")) {
+        fetchRecommendations({ force: true });
       }
     });
 
@@ -1942,6 +2073,54 @@
         return;
       }
 
+      const openComposerInline = e.target.closest("[data-toggle-rec-composer]");
+      if (openComposerInline) {
+        recState.userToggledComposer = true;
+        recState.composerOpen = !recState.composerOpen;
+        syncCommunityComposerVisibility();
+        return;
+      }
+
+      const retryRecsBtn = e.target.closest("[data-retry-recs]");
+      if (retryRecsBtn) {
+        fetchRecommendations({ force: true });
+        return;
+      }
+
+      const likeBtn = e.target.closest("[data-rec-like-id]");
+      if (likeBtn) {
+        handleToggleRecLike(likeBtn, Number(likeBtn.dataset.recLikeId));
+        return;
+      }
+
+      const featureBtn = e.target.closest("[data-rec-feature-id]");
+      if (featureBtn) {
+        const recId = Number(featureBtn.dataset.recFeatureId);
+        const nextVal = featureBtn.dataset.recFeatured !== "true";
+        handleToggleRecFeatured(featureBtn, recId, nextVal);
+        return;
+      }
+
+      const deleteRecBtn = e.target.closest("[data-rec-delete-id]");
+      if (deleteRecBtn) {
+        const recId = Number(deleteRecBtn.dataset.recDeleteId);
+        if (deleteRecBtn.dataset.confirmPending !== "true") {
+          deleteRecBtn.dataset.confirmPending = "true";
+          deleteRecBtn.textContent = "确认删除？";
+          deleteRecBtn.classList.add("is-confirming");
+          setTimeout(() => {
+            if (deleteRecBtn.isConnected && deleteRecBtn.dataset.confirmPending === "true") {
+              deleteRecBtn.dataset.confirmPending = "";
+              deleteRecBtn.textContent = "删除";
+              deleteRecBtn.classList.remove("is-confirming");
+            }
+          }, 4200);
+          return;
+        }
+        handleDeleteRecommendation(deleteRecBtn, recId);
+        return;
+      }
+
       const coverEl = e.target.closest("[data-cover]");
       if (coverEl) {
         openLightbox(coverEl.dataset.cover, coverEl.dataset.caption);
@@ -1953,6 +2132,22 @@
         jumpToWork(indexRow.dataset.jumpOrder);
       }
     });
+
+    // 捕获外链封面图加载失败，平滑切回水彩书封
+    document.getElementById("worksContainer").addEventListener(
+      "error",
+      (e) => {
+        const img = e.target;
+        if (img && img.classList && img.classList.contains("rec-cover-img")) {
+          const shell = img.closest(".rec-cover-shell");
+          const fallback = shell?.querySelector(".rec-bookplate");
+          img.hidden = true;
+          if (shell) shell.removeAttribute("data-cover");
+          if (fallback) fallback.hidden = false;
+        }
+      },
+      true
+    );
 
     // 速览目录抽屉交互
     document.getElementById("tocToggle")?.addEventListener("click", () => {
@@ -2020,6 +2215,11 @@
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
+
+    // 卷首快捷直达访客安利墙
+    document.getElementById("heroCommunityJump")?.addEventListener("click", () => {
+      openCommunityTab({ scroll: true });
+    });
 
     // 全站留言板快捷直达、刷新与主编认证弹窗
     const scrollToGuestbook = () => {
@@ -2168,6 +2368,11 @@
         renderThreadCommentList(mountEl, threadKey);
       }
     });
+
+    updateRecComposerIdentity();
+    if (state.activeSection === "community") {
+      renderCommunityListOnly();
+    }
   }
 
   function updateComposerCuratorState(mountEl) {
@@ -2907,7 +3112,7 @@
 
     updateRealtimeBadge("connecting");
     commentState.realtimeChannel = client
-      .channel("ygn-comments-live")
+      .channel("ygn-live-sync")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "ygn_comments" },
@@ -2920,6 +3125,27 @@
         { event: "DELETE", schema: "public", table: "ygn_comments" },
         (payload) => {
           if (payload?.old) mergeDeletedComment(payload.old);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "ygn_recommendations" },
+        (payload) => {
+          if (payload?.new) mergeUpsertedRecommendation(payload.new);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "ygn_recommendations" },
+        (payload) => {
+          if (payload?.new) mergeUpsertedRecommendation(payload.new, { isUpdate: true });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "ygn_recommendations" },
+        (payload) => {
+          if (payload?.old) mergeDeletedRecommendation(payload.old);
         }
       )
       .subscribe((status) => {
@@ -2939,7 +3165,1107 @@
     });
   }
 
+  /* ------------------------------------------------------------------------
+     访客实时安利墙（独立分栏：免登录添加作品、本地封面压缩、+1同推、主编置顶/删帖）
+     ------------------------------------------------------------------------ */
+  function loadLikedRecIds() {
+    try {
+      const raw = localStorage.getItem(LIKED_RECS_STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      recState.likedIds = new Set(Array.isArray(arr) ? arr.map(Number).filter(Boolean) : []);
+    } catch (_) {
+      recState.likedIds = new Set();
+    }
+  }
+
+  function saveLikedRecIds() {
+    try {
+      localStorage.setItem(LIKED_RECS_STORAGE_KEY, JSON.stringify(Array.from(recState.likedIds)));
+    } catch (_) {}
+  }
+
+  function openCommunityTab(opts = {}) {
+    state.activeSection = "community";
+    renderSectionTabs();
+    renderWorks();
+    if (opts.openComposer) {
+      recState.userToggledComposer = true;
+      recState.composerOpen = true;
+      syncCommunityComposerVisibility();
+    }
+    if (opts.scroll) {
+      requestAnimationFrame(() => {
+        const target = document.getElementById("stageMeta") || document.querySelector(".main-stage");
+        target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  async function fetchRecommendations(opts = {}) {
+    const client = getSupabaseClient();
+    if (!client) {
+      recState.error = "云端组件尚未就绪，请刷新页面重试。";
+      if (state.activeSection === "community") renderCommunityListOnly();
+      return;
+    }
+    if (recState.loading && !opts.force) return;
+    recState.loading = true;
+    recState.error = "";
+    if (state.activeSection === "community" && !recState.loaded) {
+      renderCommunityListOnly();
+    }
+
+    try {
+      const { data, error } = await client
+        .from("ygn_recommendations")
+        .select(
+          "id, title, category, tag, author, tagline, reason, cover_data, rating, recommender_name, is_curator, is_featured, likes_count, created_at"
+        )
+        .order("is_featured", { ascending: false })
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      recState.items = Array.isArray(data) ? data : [];
+      recState.loaded = true;
+      if (!recState.userToggledComposer && recState.items.length === 0) {
+        recState.composerOpen = true;
+      }
+      updateCommunityBadges();
+    } catch (err) {
+      console.error("加载访客安利墙失败：", err);
+      recState.error = "连接云端安利墙暂时不畅，请稍后重试。";
+    } finally {
+      recState.loading = false;
+      if (state.activeSection === "community") {
+        renderCommunityStageMeta();
+        renderCommunityFilterBar();
+        syncCommunityComposerVisibility();
+        renderCommunityListOnly();
+      }
+    }
+  }
+
+  function mergeUpsertedRecommendation(row, opts = {}) {
+    if (!row || !row.id) return;
+    const idNum = Number(row.id);
+    const idx = recState.items.findIndex((item) => Number(item.id) === idNum);
+    const prev = idx >= 0 ? recState.items[idx] : null;
+    if (idx >= 0) {
+      recState.items[idx] = { ...prev, ...row };
+    } else {
+      recState.items.unshift(row);
+    }
+    recState.loaded = true;
+    updateCommunityBadges();
+
+    if (state.activeSection !== "community") return;
+
+    // 若只是 likes_count 变化且当前排序不依赖赞数，原地更新数字以保留展开的评论区
+    const onlyLikesChanged =
+      opts.isUpdate &&
+      prev &&
+      prev.is_featured === row.is_featured &&
+      prev.title === row.title &&
+      recState.sortBy !== "likes";
+
+    if (onlyLikesChanged) {
+      const countSpan = document.querySelector(`.rec-card[data-rec-id="${idNum}"] .rec-like-count`);
+      if (countSpan) countSpan.textContent = String(Number(row.likes_count || 0));
+      return;
+    }
+
+    renderCommunityStageMeta();
+    renderCommunityFilterBar();
+    renderCommunityListOnly();
+  }
+
+  function mergeDeletedRecommendation(oldRow) {
+    if (!oldRow || !oldRow.id) return;
+    const idNum = Number(oldRow.id);
+    const next = recState.items.filter((item) => Number(item.id) !== idNum);
+    if (next.length !== recState.items.length) {
+      recState.items = next;
+      updateCommunityBadges();
+      if (state.activeSection === "community") {
+        renderCommunityStageMeta();
+        renderCommunityFilterBar();
+        renderCommunityListOnly();
+      }
+    }
+  }
+
+  function getFilteredSortedRecommendations() {
+    let list = [...recState.items];
+    if (recState.activeCategory !== "all") {
+      list = list.filter((r) => r.category === recState.activeCategory);
+    }
+    if (recState.activeTag !== "all") {
+      list = list.filter((r) => r.tag === recState.activeTag);
+    }
+    const q = state.searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter((r) => {
+        const catInfo = REC_CATEGORY_MAP[r.category];
+        const hay = [
+          r.title,
+          r.author,
+          r.tagline,
+          r.reason,
+          r.recommender_name,
+          r.tag,
+          catInfo?.label
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    list.sort((a, b) => {
+      if (recState.sortBy === "likes") {
+        return (
+          Number(b.likes_count || 0) - Number(a.likes_count || 0) ||
+          Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)) ||
+          new Date(b.created_at) - new Date(a.created_at)
+        );
+      }
+      if (recState.sortBy === "rating") {
+        const ra = a.rating == null ? -1 : Number(a.rating);
+        const rb = b.rating == null ? -1 : Number(b.rating);
+        return rb - ra || Number(b.likes_count || 0) - Number(a.likes_count || 0);
+      }
+      return (
+        Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)) ||
+        new Date(b.created_at) - new Date(a.created_at) ||
+        Number(b.id) - Number(a.id)
+      );
+    });
+
+    return list;
+  }
+
+  function renderCommunityStageMeta() {
+    const stageMeta = document.getElementById("stageMeta");
+    if (!stageMeta) return;
+    const total = recState.items.length;
+    const filtered = getFilteredSortedRecommendations().length;
+    const isFiltered =
+      recState.activeCategory !== "all" || recState.activeTag !== "all" || state.searchQuery.trim() !== "";
+    const countLabel = isFiltered ? `筛出 ${filtered} / ${total} 部安利` : `已汇集 ${total} 部访客推荐`;
+
+    stageMeta.innerHTML = `
+      <div class="stage-heading-wrap">
+        <h2 class="stage-heading">访客安利墙 · 大家喜欢的作品</h2>
+        <span class="stage-heading-en">${SECTION_EN_MAP.community}</span>
+      </div>
+      <div class="community-stage-actions">
+        <span class="stage-count">${countLabel}</span>
+        <button class="community-meta-btn" type="button" data-refresh-recs>刷新榜单</button>
+        <button class="community-meta-btn is-primary" type="button" data-toggle-rec-composer>
+          ${recState.composerOpen ? "收起投稿框" : "+ 我要安利一部作品"}
+        </button>
+      </div>
+    `;
+  }
+
+  function renderCommunityFilterBar() {
+    const barEl = document.getElementById("tierFilterBar");
+    if (!barEl) return;
+    barEl.hidden = false;
+
+    const catCounts = new Map();
+    const tagCounts = new Map();
+    for (const r of recState.items) {
+      catCounts.set(r.category, (catCounts.get(r.category) || 0) + 1);
+      if (r.tag) tagCounts.set(r.tag, (tagCounts.get(r.tag) || 0) + 1);
+    }
+
+    const catPills = REC_CATEGORIES.map((c) => {
+      const cnt = catCounts.get(c.id) || 0;
+      const active = recState.activeCategory === c.id;
+      return `
+        <button class="filter-pill ${active ? "is-active" : ""}" type="button" data-rec-cat-filter="${c.id}">
+          <span>${c.label}</span>
+          <span class="filter-count">${cnt}</span>
+        </button>
+      `;
+    }).join("");
+
+    const tagPills = ["GL", "BG"]
+      .filter((t) => (tagCounts.get(t) || 0) > 0 || recState.activeTag === t)
+      .map((t) => {
+        const active = recState.activeTag === t;
+        return `
+          <button
+            class="filter-pill is-tag-pill ${t === "BG" ? "is-bg-filter" : "is-gl-filter"} ${active ? "is-active" : ""}"
+            type="button"
+            data-rec-tag-filter="${t}"
+          >
+            <span>标签 · ${t}</span>
+            <span class="filter-count">${tagCounts.get(t) || 0}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    const sortOptions = [
+      { id: "latest", label: "置顶与最新" },
+      { id: "likes", label: "最多同推" },
+      { id: "rating", label: "推荐分优先" }
+    ];
+    const sortPills = sortOptions
+      .map(
+        (s) => `
+          <button class="filter-pill is-rec-sort ${recState.sortBy === s.id ? "is-active" : ""}" type="button" data-rec-sort="${s.id}">
+            <span>${s.label}</span>
+          </button>
+        `
+      )
+      .join("");
+
+    const hasActiveFilter =
+      recState.activeCategory !== "all" || recState.activeTag !== "all" || state.searchQuery.trim() !== "";
+
+    barEl.innerHTML = `
+      <div class="tier-filter-scroll">
+        <button
+          class="filter-pill is-all ${recState.activeCategory === "all" && recState.activeTag === "all" ? "is-active" : ""}"
+          type="button"
+          data-rec-cat-filter="all"
+        >
+          <span>全部安利</span>
+          <span class="filter-count">${recState.items.length}</span>
+        </button>
+        ${catPills}
+        ${tagPills ? `<span class="filter-divider" aria-hidden="true"></span>${tagPills}` : ""}
+        <span class="filter-divider" aria-hidden="true"></span>
+        ${sortPills}
+        ${
+          hasActiveFilter
+            ? `<button class="filter-reset-btn" type="button" data-reset-filters>重置筛选</button>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  function renderCommunityStage() {
+    const container = document.getElementById("worksContainer");
+    if (!container) return;
+
+    if (!recState.loaded && !recState.loading) {
+      fetchRecommendations();
+    }
+    if (!recState.userToggledComposer && recState.loaded && recState.items.length === 0) {
+      recState.composerOpen = true;
+    }
+
+    renderCommunityStageMeta();
+    renderCommunityFilterBar();
+    renderTocList(getAllItems());
+
+    container.classList.remove("is-index-view");
+    container.classList.add("is-community-view");
+
+    // 避免重复挂载投稿表单导致用户草稿丢失
+    if (!container.querySelector("#communityStage")) {
+      container.innerHTML = `
+        <div class="community-stage" id="communityStage">
+          <div class="community-intro-banner">
+            <div class="community-intro-copy">
+              <span class="community-intro-eyebrow">OPEN CURATION · 实时共创分栏</span>
+              <p class="community-intro-text">
+                这里是专门留给来访同好的安利展台——无需登录账号，随时添加你心头最爱的漫画、轻小说、动画或游戏，写下安利理由，也可以给喜欢的推荐点一个「+1 同推」或展开评论区交流。
+              </p>
+            </div>
+            <button class="community-intro-cta" type="button" data-toggle-rec-composer>
+              ${recState.composerOpen ? "收起投稿表单" : "立刻安利一部作品"}
+            </button>
+          </div>
+
+          <div class="rec-composer-wrap" id="recComposerWrap" ${recState.composerOpen ? "" : "hidden"}>
+            <form class="rec-composer-card" id="recComposerForm" novalidate>
+              <div class="rec-form-head">
+                <div>
+                  <span class="rec-form-eyebrow">SUBMIT A PICK · 免登录实时发布</span>
+                  <h3 class="rec-form-title">向大家安利你喜欢的作品</h3>
+                </div>
+                <button class="rec-form-close" type="button" data-toggle-rec-composer aria-label="收起表单">收起</button>
+              </div>
+
+              <div class="rec-form-grid">
+                <label class="rec-field is-span-2">
+                  <span class="rec-field-label">作品名称 <em>*</em></span>
+                  <input class="rec-input" id="recTitleInput" type="text" maxlength="80" placeholder="例如：安达与岛村 / 魔法少女小圆 / 终将成为你" required />
+                </label>
+
+                <div class="rec-field">
+                  <span class="rec-field-label">作品分类 <em>*</em></span>
+                  <div class="rec-radio-group" role="radiogroup" aria-label="作品分类">
+                    <label class="rec-radio-pill"><input type="radio" name="recCategory" value="manga" checked /><span>漫画</span></label>
+                    <label class="rec-radio-pill"><input type="radio" name="recCategory" value="novel" /><span>小说</span></label>
+                    <label class="rec-radio-pill"><input type="radio" name="recCategory" value="anime" /><span>动画</span></label>
+                    <label class="rec-radio-pill"><input type="radio" name="recCategory" value="other" /><span>游戏·其他</span></label>
+                  </div>
+                </div>
+
+                <div class="rec-field">
+                  <span class="rec-field-label">取向标签</span>
+                  <div class="rec-radio-group" role="radiogroup" aria-label="取向标签">
+                    <label class="rec-radio-pill is-gl"><input type="radio" name="recTag" value="GL" checked /><span>GL</span></label>
+                    <label class="rec-radio-pill is-bg"><input type="radio" name="recTag" value="BG" /><span>BG</span></label>
+                    <label class="rec-radio-pill"><input type="radio" name="recTag" value="" /><span>无标签</span></label>
+                  </div>
+                </div>
+
+                <label class="rec-field">
+                  <span class="rec-field-label">作者 / 制作方（选填）</span>
+                  <input class="rec-input" id="recAuthorInput" type="text" maxlength="60" placeholder="例如：入间人间 / 京都动画" />
+                </label>
+
+                <label class="rec-field">
+                  <span class="rec-field-label">你的推荐分（选填 · 0–110）</span>
+                  <input class="rec-input" id="recRatingInput" type="number" min="0" max="110" step="0.5" placeholder="留空则显示「强烈安利」" />
+                </label>
+
+                <label class="rec-field is-span-2">
+                  <span class="rec-field-label">一句话安利标语（选填）</span>
+                  <input class="rec-input" id="recTaglineInput" type="text" maxlength="80" placeholder="一句最戳你的台词或看点总结，会作为卡片金句展示" />
+                </label>
+
+                <div class="rec-field is-span-2">
+                  <span class="rec-field-label">封面图（选填 · 支持本地自动压缩上传或贴链接，留空自动生成水彩书封）</span>
+                  <div class="rec-cover-picker">
+                    <label class="rec-upload-btn">
+                      <input type="file" id="recCoverFileInput" accept="image/jpeg,image/png,image/webp,image/gif" hidden />
+                      <span>上传本地封面图</span>
+                    </label>
+                    <input class="rec-input rec-cover-url-input" id="recCoverUrlInput" type="url" maxlength="400" placeholder="或直接粘贴 https:// 图片链接…" />
+                  </div>
+                  <div class="rec-cover-preview-bar" id="recCoverPreviewBar" hidden>
+                    <img class="rec-cover-preview-thumb" id="recCoverPreviewImg" src="" alt="封面预览" />
+                    <div class="rec-cover-preview-meta">
+                      <span id="recCoverPreviewInfo">已就绪</span>
+                      <button class="rec-cover-clear-btn" id="recCoverClearBtn" type="button">移除封面</button>
+                    </div>
+                  </div>
+                </div>
+
+                <label class="rec-field is-span-2">
+                  <span class="rec-field-label">推荐理由 / 安利正文 <em>*</em></span>
+                  <textarea class="rec-textarea" id="recReasonInput" rows="4" maxlength="1200" placeholder="说说为什么喜欢这部作品吧：最打动你的桥段、角色关系、画风氛围，或者适合什么口味的同好入坑…" required></textarea>
+                  <span class="rec-char-hint" id="recReasonCount">0 / 1200</span>
+                </label>
+              </div>
+
+              <div class="rec-form-foot">
+                <div class="rec-composer-identity" id="recComposerIdentity"></div>
+                <div class="rec-form-submit-group">
+                  <span class="rec-form-feedback" id="recFormFeedback" hidden></span>
+                  <button class="rec-submit-btn" id="recSubmitBtn" type="submit">发布安利到榜单</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="rec-cards-list" id="recCardsList" aria-live="polite"></div>
+        </div>
+      `;
+
+      bindCommunityComposerEvents();
+    }
+
+    updateRecComposerIdentity();
+    syncCommunityComposerVisibility();
+    renderCommunityListOnly();
+  }
+
+  function syncCommunityComposerVisibility() {
+    const wrap = document.getElementById("recComposerWrap");
+    if (wrap) wrap.hidden = !recState.composerOpen;
+    document.querySelectorAll("[data-toggle-rec-composer]").forEach((btn) => {
+      if (btn.classList.contains("rec-form-close")) return;
+      if (btn.classList.contains("community-intro-cta")) {
+        btn.textContent = recState.composerOpen ? "收起投稿表单" : "立刻安利一部作品";
+      } else {
+        btn.textContent = recState.composerOpen ? "收起投稿框" : "+ 我要安利一部作品";
+      }
+    });
+  }
+
+  function updateRecComposerIdentity() {
+    const wrap = document.getElementById("recComposerIdentity");
+    const submitBtn = document.getElementById("recSubmitBtn");
+    if (!wrap) return;
+
+    if (commentState.curatorVerified) {
+      wrap.innerHTML = `
+        <span class="ygn-curator-active-chip">
+          <img class="ygn-curator-mini-avatar" src="${escapeHtml(COMMENT_CONFIG.curatorAvatar)}" alt="" />
+          <strong>${escapeHtml(COMMENT_CONFIG.curatorName)}</strong>
+          <span class="ygn-curator-badge">YGN 主编</span>
+        </span>
+        <label class="rec-curator-pin-check">
+          <input type="checkbox" id="recCuratorFeatureCheck" checked />
+          <span>同时加盖主编置顶金印</span>
+        </label>
+      `;
+      if (submitBtn) submitBtn.textContent = "以主编身份发布";
+    } else {
+      const existing = wrap.querySelector(".ygn-nickname-input");
+      if (!existing) {
+        wrap.innerHTML = `
+          <label class="ygn-nickname-field">
+            <span class="ygn-nickname-label">你的昵称</span>
+            <input
+              class="ygn-nickname-input"
+              id="recNicknameInput"
+              type="text"
+              maxlength="${COMMENT_CONFIG.maxNameLen}"
+              placeholder="填个昵称（免登录）"
+              value="${escapeHtml(getSavedNickname())}"
+              autocomplete="nickname"
+            />
+          </label>
+        `;
+      }
+      if (submitBtn) submitBtn.textContent = "发布安利到榜单";
+    }
+  }
+
+  function setRecFormFeedback(msg, isError = false) {
+    const el = document.getElementById("recFormFeedback");
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = "";
+      el.classList.remove("is-error", "is-ok");
+      return;
+    }
+    el.textContent = msg;
+    el.hidden = false;
+    el.classList.toggle("is-error", isError);
+    el.classList.toggle("is-ok", !isError);
+  }
+
+  function compressImageFileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith("image/")) {
+        reject(new Error("请选择常见图片格式（JPG / PNG / WebP）。"));
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxW = 280;
+          const maxH = 420;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          const scale = Math.min(1, maxW / w, maxH / h);
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const candidates = [
+            ["image/webp", 0.8],
+            ["image/webp", 0.66],
+            ["image/webp", 0.52],
+            ["image/jpeg", 0.78],
+            ["image/jpeg", 0.62],
+            ["image/jpeg", 0.48]
+          ];
+          let chosen = "";
+          for (const [mime, q] of candidates) {
+            const out = canvas.toDataURL(mime, q);
+            if (
+              (out.startsWith("data:image/webp;base64,") || out.startsWith("data:image/jpeg;base64,")) &&
+              out.length <= 90000
+            ) {
+              chosen = out;
+              break;
+            }
+          }
+          URL.revokeObjectURL(objectUrl);
+          if (!chosen) {
+            reject(new Error("图片压缩后仍偏大，请换一张小一点的图片或改填图片链接。"));
+            return;
+          }
+          const kb = Math.max(1, Math.round((chosen.length * 3) / 4 / 1024));
+          resolve({ dataUrl: chosen, info: `本地图片已自动压缩 · 约 ${kb} KB` });
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("无法解析该图片文件，请换一张试试。"));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  function clearRecCoverPreview() {
+    recState.uploadedCoverData = "";
+    recState.uploadedCoverInfo = "";
+    const fileInput = document.getElementById("recCoverFileInput");
+    const urlInput = document.getElementById("recCoverUrlInput");
+    const previewBar = document.getElementById("recCoverPreviewBar");
+    const previewImg = document.getElementById("recCoverPreviewImg");
+    if (fileInput) fileInput.value = "";
+    if (urlInput) urlInput.value = "";
+    if (previewImg) previewImg.src = "";
+    if (previewBar) previewBar.hidden = true;
+  }
+
+  function bindCommunityComposerEvents() {
+    const form = document.getElementById("recComposerForm");
+    const reasonInput = document.getElementById("recReasonInput");
+    const reasonCount = document.getElementById("recReasonCount");
+    const fileInput = document.getElementById("recCoverFileInput");
+    const urlInput = document.getElementById("recCoverUrlInput");
+    const previewBar = document.getElementById("recCoverPreviewBar");
+    const previewImg = document.getElementById("recCoverPreviewImg");
+    const previewInfo = document.getElementById("recCoverPreviewInfo");
+    const clearBtn = document.getElementById("recCoverClearBtn");
+
+    form?.addEventListener("input", (e) => {
+      if (e.target.classList.contains("ygn-nickname-input")) {
+        const val = e.target.value;
+        saveNickname(val);
+        document.querySelectorAll(".ygn-nickname-input").forEach((inp) => {
+          if (inp !== e.target) inp.value = val;
+        });
+      }
+      setRecFormFeedback("");
+    });
+
+    reasonInput?.addEventListener("input", () => {
+      if (reasonCount) reasonCount.textContent = `${reasonInput.value.length} / 1200`;
+    });
+
+    fileInput?.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      setRecFormFeedback("正在压缩封面图…", false);
+      try {
+        const { dataUrl, info } = await compressImageFileToDataUrl(file);
+        recState.uploadedCoverData = dataUrl;
+        recState.uploadedCoverInfo = info;
+        if (urlInput) urlInput.value = "";
+        if (previewImg) previewImg.src = dataUrl;
+        if (previewInfo) previewInfo.textContent = info;
+        if (previewBar) previewBar.hidden = false;
+        setRecFormFeedback("");
+      } catch (err) {
+        setRecFormFeedback(err.message || "封面处理失败，请换一张图片。", true);
+      }
+    });
+
+    urlInput?.addEventListener("change", () => {
+      const val = urlInput.value.trim();
+      if (!val) {
+        if (!recState.uploadedCoverData && previewBar) previewBar.hidden = true;
+        return;
+      }
+      if (!/^https:\/\/.+/i.test(val)) {
+        setRecFormFeedback("封面链接仅支持 https:// 开头的安全图片地址。", true);
+        return;
+      }
+      recState.uploadedCoverData = "";
+      recState.uploadedCoverInfo = "";
+      if (fileInput) fileInput.value = "";
+      if (previewImg) previewImg.src = val;
+      if (previewInfo) previewInfo.textContent = "外链封面预览";
+      if (previewBar) previewBar.hidden = false;
+    });
+
+    clearBtn?.addEventListener("click", clearRecCoverPreview);
+
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await handleRecommendationSubmit();
+    });
+  }
+
+  async function handleRecommendationSubmit() {
+    const client = getSupabaseClient();
+    const titleEl = document.getElementById("recTitleInput");
+    const authorEl = document.getElementById("recAuthorInput");
+    const ratingEl = document.getElementById("recRatingInput");
+    const taglineEl = document.getElementById("recTaglineInput");
+    const urlEl = document.getElementById("recCoverUrlInput");
+    const reasonEl = document.getElementById("recReasonInput");
+    const submitBtn = document.getElementById("recSubmitBtn");
+    const reasonCount = document.getElementById("recReasonCount");
+
+    if (!client || !titleEl || !reasonEl || !submitBtn) {
+      setRecFormFeedback("云端服务尚未就绪，请稍后再试。", true);
+      return;
+    }
+
+    const title = titleEl.value.trim();
+    const category = document.querySelector('input[name="recCategory"]:checked')?.value || "manga";
+    const tagRaw = document.querySelector('input[name="recTag"]:checked')?.value || "";
+    const tag = tagRaw === "GL" || tagRaw === "BG" ? tagRaw : null;
+    const author = (authorEl?.value || "").trim();
+    const tagline = (taglineEl?.value || "").trim();
+    const reason = reasonEl.value.trim();
+
+    if (!title) {
+      setRecFormFeedback("请先填写你想安利的作品名称。", true);
+      titleEl.focus();
+      return;
+    }
+    if (!reason) {
+      setRecFormFeedback("请写几句推荐理由，让大家知道这部作品的魅力！", true);
+      reasonEl.focus();
+      return;
+    }
+
+    let rating = null;
+    const ratingStr = (ratingEl?.value || "").trim();
+    if (ratingStr !== "") {
+      const parsed = Number(ratingStr);
+      if (Number.isNaN(parsed) || parsed < 0 || parsed > 110) {
+        setRecFormFeedback("推荐分需在 0 到 110 之间，也可以留空不填。", true);
+        ratingEl.focus();
+        return;
+      }
+      rating = Math.round(parsed * 100) / 100;
+    }
+
+    let coverData = recState.uploadedCoverData || null;
+    const urlVal = (urlEl?.value || "").trim();
+    if (!coverData && urlVal) {
+      if (!/^https:\/\/.+/i.test(urlVal)) {
+        setRecFormFeedback("封面链接仅支持 https:// 开头的图片地址。", true);
+        urlEl.focus();
+        return;
+      }
+      coverData = urlVal;
+    }
+
+    let recommenderName = COMMENT_CONFIG.curatorName;
+    if (!commentState.curatorVerified) {
+      const nickInput = document.getElementById("recNicknameInput");
+      recommenderName = (nickInput?.value || "").trim();
+      if (!recommenderName) {
+        setRecFormFeedback("请先填一个昵称（无需登录）。", true);
+        nickInput?.focus();
+        return;
+      }
+      saveNickname(recommenderName);
+    }
+
+    const now = Date.now();
+    if (now - recState.lastSubmitAt < 5000) {
+      setRecFormFeedback("提交太频繁啦，请稍等几秒再继续安利。", true);
+      return;
+    }
+
+    const prevText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "正在发布…";
+    setRecFormFeedback("");
+
+    try {
+      let inserted = null;
+      if (commentState.curatorVerified) {
+        const isFeatured = Boolean(document.getElementById("recCuratorFeatureCheck")?.checked);
+        const { data, error } = await client.rpc("post_curator_recommendation", {
+          p_title: title,
+          p_category: category,
+          p_tag: tag,
+          p_author: author,
+          p_tagline: tagline,
+          p_reason: reason,
+          p_cover_data: coverData,
+          p_rating: rating,
+          p_is_featured: isFeatured,
+          p_passcode: commentState.curatorPasscode
+        });
+        if (error) throw error;
+        inserted = data;
+      } else {
+        const { data, error } = await client
+          .from("ygn_recommendations")
+          .insert({
+            title,
+            category,
+            tag,
+            author,
+            tagline,
+            reason,
+            cover_data: coverData,
+            rating,
+            recommender_name: recommenderName,
+            is_curator: false,
+            is_featured: false,
+            likes_count: 0
+          })
+          .select(
+            "id, title, category, tag, author, tagline, reason, cover_data, rating, recommender_name, is_curator, is_featured, likes_count, created_at"
+          )
+          .single();
+        if (error) throw error;
+        inserted = data;
+      }
+
+      recState.lastSubmitAt = Date.now();
+      titleEl.value = "";
+      if (authorEl) authorEl.value = "";
+      if (ratingEl) ratingEl.value = "";
+      if (taglineEl) taglineEl.value = "";
+      reasonEl.value = "";
+      if (reasonCount) reasonCount.textContent = "0 / 1200";
+      clearRecCoverPreview();
+
+      if (inserted) {
+        mergeUpsertedRecommendation(inserted);
+      } else {
+        await fetchRecommendations({ force: true });
+      }
+
+      recState.userToggledComposer = true;
+      recState.composerOpen = false;
+      syncCommunityComposerVisibility();
+
+      requestAnimationFrame(() => {
+        if (inserted?.id) {
+          const card = document.querySelector(`.rec-card[data-rec-id="${inserted.id}"]`);
+          if (card) {
+            card.classList.add("is-highlighted");
+            card.scrollIntoView({ behavior: "smooth", block: "center" });
+            setTimeout(() => card.classList.remove("is-highlighted"), 1800);
+          }
+        }
+      });
+    } catch (err) {
+      console.error("发布访客推荐失败：", err);
+      const rawMsg = String(err?.message || "");
+      if (rawMsg.includes("invalid_passcode")) {
+        clearCuratorSession();
+        setRecFormFeedback("主编暗号已失效，请重新认证。", true);
+      } else {
+        setRecFormFeedback("发布失败，请检查网络或封面格式后重试。", true);
+      }
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = commentState.curatorVerified ? "以主编身份发布" : prevText;
+    }
+  }
+
+  async function handleToggleRecLike(btnEl, recId) {
+    const client = getSupabaseClient();
+    if (!client || !recId || recState.likingIds.has(recId)) return;
+
+    const alreadyLiked = recState.likedIds.has(recId);
+    const delta = alreadyLiked ? -1 : 1;
+    const item = recState.items.find((r) => Number(r.id) === recId);
+    const prevLikes = Number(item?.likes_count || 0);
+    const optimisticLikes = Math.max(0, prevLikes + delta);
+
+    recState.likingIds.add(recId);
+    if (alreadyLiked) recState.likedIds.delete(recId);
+    else recState.likedIds.add(recId);
+    saveLikedRecIds();
+
+    if (item) item.likes_count = optimisticLikes;
+    btnEl.classList.toggle("is-liked", !alreadyLiked);
+    btnEl.setAttribute("aria-pressed", String(!alreadyLiked));
+    const countSpan = btnEl.querySelector(".rec-like-count");
+    if (countSpan) countSpan.textContent = String(optimisticLikes);
+
+    try {
+      const { data, error } = await client.rpc("like_ygn_recommendation", {
+        p_rec_id: recId,
+        p_delta: delta
+      });
+      if (error) throw error;
+      if (typeof data === "number") {
+        if (item) item.likes_count = data;
+        if (countSpan) countSpan.textContent = String(data);
+      }
+    } catch (err) {
+      console.error("同推点赞失败：", err);
+      // Rollback optimistic update on failure
+      if (alreadyLiked) recState.likedIds.add(recId);
+      else recState.likedIds.delete(recId);
+      saveLikedRecIds();
+      if (item) item.likes_count = prevLikes;
+      btnEl.classList.toggle("is-liked", alreadyLiked);
+      btnEl.setAttribute("aria-pressed", String(alreadyLiked));
+      if (countSpan) countSpan.textContent = String(prevLikes);
+    } finally {
+      recState.likingIds.delete(recId);
+    }
+  }
+
+  async function handleToggleRecFeatured(btnEl, recId, nextFeatured) {
+    const client = getSupabaseClient();
+    if (!client || !commentState.curatorVerified) return;
+    btnEl.disabled = true;
+    try {
+      const { error } = await client.rpc("toggle_ygn_rec_featured", {
+        p_rec_id: recId,
+        p_featured: nextFeatured,
+        p_passcode: commentState.curatorPasscode
+      });
+      if (error) throw error;
+      const item = recState.items.find((r) => Number(r.id) === recId);
+      if (item) {
+        item.is_featured = nextFeatured;
+        renderCommunityListOnly();
+      }
+    } catch (err) {
+      console.error("切换主编置顶失败：", err);
+      btnEl.disabled = false;
+    }
+  }
+
+  async function handleDeleteRecommendation(btnEl, recId) {
+    const client = getSupabaseClient();
+    if (!client || !commentState.curatorVerified) return;
+    btnEl.disabled = true;
+    btnEl.textContent = "删除中…";
+    try {
+      const { error } = await client.rpc("delete_ygn_recommendation", {
+        p_rec_id: recId,
+        p_passcode: commentState.curatorPasscode
+      });
+      if (error) throw error;
+      mergeDeletedRecommendation({ id: recId });
+      fetchCommentCounts();
+    } catch (err) {
+      console.error("删除访客推荐失败：", err);
+      btnEl.disabled = false;
+      btnEl.dataset.confirmPending = "";
+      btnEl.textContent = "删除失败";
+      btnEl.classList.remove("is-confirming");
+    }
+  }
+
+  function renderRecommendationBookplate(rec, hidden = false) {
+    const catInfo = REC_CATEGORY_MAP[rec.category] || REC_CATEGORY_MAP.other;
+    const toneCls =
+      rec.tag === "GL"
+        ? "is-tone-gl"
+        : rec.tag === "BG"
+        ? "is-tone-bg"
+        : `is-tone-${rec.category || "other"}`;
+    return `
+      <div class="rec-bookplate ${toneCls}" ${hidden ? "hidden" : ""}>
+        <span class="rec-bookplate-en">${escapeHtml(catInfo.en)}</span>
+        <span class="rec-bookplate-title">${escapeHtml(rec.title)}</span>
+        <span class="rec-bookplate-seal">${escapeHtml(rec.tag || catInfo.label)}</span>
+      </div>
+    `;
+  }
+
+  function renderRecommendationCard(rec, idx) {
+    const no = String(idx + 1).padStart(2, "0");
+    const catInfo = REC_CATEGORY_MAP[rec.category] || REC_CATEGORY_MAP.other;
+    const hasCover = Boolean(rec.cover_data);
+    const isCurator = Boolean(rec.is_curator);
+    const isFeatured = Boolean(rec.is_featured);
+    const liked = recState.likedIds.has(Number(rec.id));
+    const displayName = isCurator ? COMMENT_CONFIG.curatorName : rec.recommender_name;
+    const [colA, colB] = getAvatarPalette(displayName);
+    const threadKey = `rec:${rec.id}`;
+    const commentCount = commentState.counts.get(threadKey) || 0;
+
+    const avatarHtml = isCurator
+      ? `<span class="ygn-c-avatar is-curator"><img src="${escapeHtml(COMMENT_CONFIG.curatorAvatar)}" alt="${escapeHtml(displayName)}" loading="lazy" /></span>`
+      : `<span class="ygn-c-avatar" style="background: linear-gradient(135deg, ${colA}, ${colB});">${escapeHtml(getAvatarInitial(displayName))}</span>`;
+
+    const ratingHtml =
+      rec.rating != null
+        ? `<div class="rec-score-pill has-num"><span class="rec-score-val">${formatScore(rec.rating)}</span><span class="rec-score-unit">分 · 推荐自评</span></div>`
+        : `<div class="rec-score-pill"><span class="rec-score-label">强烈安利 · 访客私藏</span></div>`;
+
+    const curatorControlsHtml = commentState.curatorVerified
+      ? `
+        <div class="rec-curator-controls">
+          <button
+            class="comments-mini-btn ${isFeatured ? "is-curator-mini is-verified" : ""}"
+            type="button"
+            data-rec-feature-id="${rec.id}"
+            data-rec-featured="${isFeatured ? "true" : "false"}"
+          >${isFeatured ? "取消置顶" : "主编置顶"}</button>
+          <button
+            class="comments-mini-btn is-danger-mini"
+            type="button"
+            data-rec-delete-id="${rec.id}"
+          >删除</button>
+        </div>
+      `
+      : "";
+
+    return `
+      <article class="rec-card ${isFeatured ? "is-featured" : ""} ${isCurator ? "is-curator-rec" : ""}" data-rec-id="${rec.id}">
+        <div class="rec-card-main">
+          <aside class="rec-cover-col">
+            <div
+              class="rec-cover-shell ${hasCover ? "has-photo" : ""}"
+              ${hasCover ? `data-cover="${escapeHtml(rec.cover_data)}" data-caption="${escapeHtml(rec.title)}${rec.author ? " — " + escapeHtml(rec.author) : ""}"` : ""}
+            >
+              ${
+                hasCover
+                  ? `<img class="rec-cover-img" src="${escapeHtml(rec.cover_data)}" alt="${escapeHtml(rec.title)} 封面" loading="lazy" />${renderRecommendationBookplate(rec, true)}`
+                  : renderRecommendationBookplate(rec, false)
+              }
+              <span class="rec-index-badge">PICK ${no}</span>
+            </div>
+            ${ratingHtml}
+          </aside>
+
+          <div class="rec-body-col">
+            <div class="rec-meta-row">
+              <div class="rec-meta-left">
+                <span class="section-pill">${escapeHtml(catInfo.label)}</span>
+                ${rec.tag ? renderCustomTagsHtml([rec.tag]) : ""}
+                ${isFeatured ? `<span class="rec-featured-pill">主编置顶 · YOROIZUKA 认可</span>` : ""}
+                ${rec.author ? `<span class="author-tag">作者 · ${escapeHtml(rec.author)}</span>` : ""}
+              </div>
+              <time class="rec-time" datetime="${escapeHtml(rec.created_at)}" title="${escapeHtml(formatFullTime(rec.created_at))}">${escapeHtml(formatCommentTime(rec.created_at))}</time>
+            </div>
+
+            <h3 class="rec-title">${escapeHtml(rec.title)}</h3>
+            ${rec.tagline ? `<blockquote class="rec-tagline">${escapeHtml(rec.tagline)}</blockquote>` : ""}
+            <div class="rec-reason">${escapeHtml(rec.reason)}</div>
+
+            <div class="rec-foot-bar">
+              <div class="rec-recommender">
+                ${avatarHtml}
+                <div class="rec-recommender-meta">
+                  <span class="rec-recommender-label">推荐人</span>
+                  <span class="rec-recommender-name">
+                    ${escapeHtml(displayName)}
+                    ${isCurator ? `<span class="ygn-curator-badge">YGN 主编</span>` : ""}
+                  </span>
+                </div>
+              </div>
+
+              <div class="rec-foot-actions">
+                ${curatorControlsHtml}
+                <button
+                  class="rec-like-btn ${liked ? "is-liked" : ""}"
+                  type="button"
+                  data-rec-like-id="${rec.id}"
+                  aria-pressed="${liked ? "true" : "false"}"
+                  title="${liked ? "取消同推" : "我也喜欢这部作品，+1 同推"}"
+                >
+                  <svg class="rec-like-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M10 16.5L8.7 15.3C4.4 11.4 1.8 9 1.8 6C1.8 3.6 3.7 1.8 6.1 1.8C7.5 1.8 8.9 2.5 10 3.6C11.1 2.5 12.5 1.8 13.9 1.8C16.3 1.8 18.2 3.6 18.2 6C18.2 9 15.6 11.4 11.3 15.3L10 16.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
+                  <span>+1 同推</span>
+                  <span class="rec-like-count">${Number(rec.likes_count || 0)}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="work-comments-block is-rec-comments"
+          id="rec-comments-${rec.id}"
+          data-comment-thread="${threadKey}"
+          data-work-title="${escapeHtml(rec.title)}"
+        >
+          <button
+            class="comments-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-controls="rec-comments-panel-${rec.id}"
+          >
+            <span class="comments-trigger-left">
+              <svg class="comments-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M3.2 4.6C3.2 3.7 3.9 3 4.8 3H15.2C16.1 3 16.8 3.7 16.8 4.6V12.6C16.8 13.5 16.1 14.2 15.2 14.2H9.2L5.2 17.1V14.2H4.8C3.9 14.2 3.2 13.5 3.2 12.6V4.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+                <line x1="6.4" y1="7.2" x2="13.6" y2="7.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                <line x1="6.4" y1="10.2" x2="11.4" y2="10.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+              </svg>
+              <span class="comments-trigger-title">聊聊这部安利 · 《${escapeHtml(rec.title)}》</span>
+              <span class="comments-live-count" ${commentCount > 0 ? "" : "hidden"}>${commentCount > 0 ? `${commentCount} 条评论` : ""}</span>
+            </span>
+            <span class="comments-trigger-right">
+              <span class="comments-sync-pill">免登录实时评论</span>
+              <span class="comments-state">展开评论</span>
+              <span class="comments-chevron" aria-hidden="true"></span>
+            </span>
+          </button>
+          <div class="comments-panel" id="rec-comments-panel-${rec.id}" hidden>
+            <div class="comments-panel-bar">
+              <span class="comments-panel-tip">无需登录，填个昵称即可和同好讨论这部推荐</span>
+              <div class="comments-panel-actions">
+                <button class="comments-mini-btn" type="button" data-refresh-comment>刷新评论</button>
+                <button class="comments-mini-btn is-curator-mini ${commentState.curatorVerified ? "is-verified" : ""}" type="button" data-open-curator-modal>${commentState.curatorVerified ? "主编已认证" : "主编认证"}</button>
+              </div>
+            </div>
+            <div class="ygn-comments-mount" data-comment-thread="${threadKey}"></div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderCommunityListOnly() {
+    const listEl = document.getElementById("recCardsList");
+    if (!listEl) return;
+
+    if (recState.loading && !recState.loaded) {
+      listEl.innerHTML = `<div class="ygn-comments-placeholder">正在连接云端访客安利墙…</div>`;
+      return;
+    }
+
+    if (recState.error && !recState.loaded) {
+      listEl.innerHTML = `
+        <div class="ygn-comments-error">
+          <span>${escapeHtml(recState.error)}</span>
+          <button class="comments-mini-btn" type="button" data-retry-recs>重新加载</button>
+        </div>
+      `;
+      return;
+    }
+
+    const items = getFilteredSortedRecommendations();
+    const isFiltered =
+      recState.activeCategory !== "all" || recState.activeTag !== "all" || state.searchQuery.trim() !== "";
+
+    if (!items.length) {
+      if (isFiltered && recState.items.length > 0) {
+        listEl.innerHTML = `
+          <div class="empty-state">
+            <h3 class="empty-state-title">没有找到符合当前筛选的访客推荐</h3>
+            <p class="empty-state-desc">换个分类或清空搜索关键词再看看吧。</p>
+            <button class="empty-reset-btn" type="button" data-reset-filters>显示全部安利</button>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = `
+          <div class="empty-state">
+            <h3 class="empty-state-title">访客安利墙 · 虚位以待</h3>
+            <p class="empty-state-desc">还没有人推荐作品——就在上方表单填上你最爱的一部，成为第一位安利人吧。</p>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    listEl.innerHTML = items.map((rec, idx) => renderRecommendationCard(rec, idx)).join("");
+  }
+
   function initCommentSystem() {
+    loadLikedRecIds();
     const client = getSupabaseClient();
     if (!client) {
       updateRealtimeBadge("offline");
@@ -2947,6 +4273,7 @@
     }
     ensureGuestbookMounted();
     fetchCommentCounts();
+    fetchRecommendations();
     restoreCuratorSessionIfAny();
     subscribeCommentsRealtime();
   }
@@ -2986,6 +4313,9 @@
     renderHeroMetrics();
     renderHeroSpotlight();
     renderTierLegend();
+    if (window.location.hash === "#community") {
+      state.activeSection = "community";
+    }
     renderSectionTabs();
     renderWorks();
     initCommentSystem();
