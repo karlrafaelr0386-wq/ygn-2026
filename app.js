@@ -142,23 +142,36 @@
   const REVIEW_COLLAPSED_HEIGHT = 316;
   const REVIEW_OVERFLOW_TOLERANCE = 68;
 
-  const GISCUS_CONFIG = {
-    originHost: "https://giscus.app",
-    repo: "karlrafaelr0386-wq/ygn-2026",
-    repoId: "R_kgDOWkObBQ",
-    category: "General",
-    categoryId: "DIC_kwDOWkObBc4DO-vn",
-    theme: "noborder_light",
-    lang: "zh-CN",
-    liveSiteUrl: "https://karlrafaelr0386-wq.github.io/ygn-2026/",
-    guestbookTerm: "YGN全站留言板｜2026年度茶话会"
+  const COMMENT_CONFIG = {
+    supabaseUrl: "https://iawrmoeryzwcxskctuig.supabase.co",
+    publishableKey: "sb_publishable_Rmd95h6XsH0zWwEmcNg7ag_IaMzA77o",
+    guestbookThreadKey: "site:guestbook",
+    nicknameStorageKey: "ygn_2026_comment_nickname",
+    curatorSessionKey: "ygn_2026_curator_passcode",
+    curatorName: "Yoroizuka",
+    curatorAvatar: "./assets/avatar-yoroizuka.jpg",
+    maxNameLen: 32,
+    maxBodyLen: 1000,
+    submitCooldownMs: 3000
   };
 
   let revealObserver = null;
   let reviewResizeTimer = null;
-  let giscusMessageBound = false;
-  let guestbookMounted = false;
-  const giscusInstances = new Map();
+
+  const commentState = {
+    client: null,
+    counts: new Map(),
+    threads: new Map(),
+    loadedThreads: new Set(),
+    loadingThreads: new Set(),
+    threadErrors: new Map(),
+    replyTargets: new Map(),
+    lastSubmitAt: 0,
+    curatorPasscode: "",
+    curatorVerified: false,
+    realtimeChannel: null,
+    realtimeStatus: "connecting"
+  };
 
   function escapeHtml(text) {
     return String(text ?? "")
@@ -1116,11 +1129,11 @@
         </div>
             `
         }
-        <!-- 作品独立实时评论区（点击按需加载 Giscus） -->
+        <!-- 作品独立实时评论区（免登录 Supabase 实时同步） -->
         <div
           class="work-comments-block"
           id="work-comments-${item.globalOrder}"
-          data-comment-term="${escapeHtml(`YGN作品评鉴｜${item.title}`)}"
+          data-comment-thread="${escapeHtml(getWorkThreadKey(item.title))}"
           data-work-title="${escapeHtml(item.title)}"
         >
           <button
@@ -1136,23 +1149,23 @@
                 <line x1="6.4" y1="10.2" x2="11.4" y2="10.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
               </svg>
               <span class="comments-trigger-title">作品评论区 · 聊聊《${escapeHtml(item.title)}》</span>
-              <span class="comments-live-count" hidden></span>
+              <span class="comments-live-count" ${(commentState.counts.get(getWorkThreadKey(item.title)) || 0) > 0 ? "" : "hidden"}>${(commentState.counts.get(getWorkThreadKey(item.title)) || 0) > 0 ? `${commentState.counts.get(getWorkThreadKey(item.title))} 条评论` : ""}</span>
             </span>
             <span class="comments-trigger-right">
-              <span class="comments-sync-pill">GitHub 实时评论</span>
+              <span class="comments-sync-pill">免登录实时评论</span>
               <span class="comments-state">展开评论</span>
               <span class="comments-chevron" aria-hidden="true"></span>
             </span>
           </button>
           <div class="comments-panel" id="work-comments-panel-${item.globalOrder}" hidden>
             <div class="comments-panel-bar">
-              <span class="comments-panel-tip">登录 GitHub 账号即可实时发表评论与回应</span>
+              <span class="comments-panel-tip">无需登录账号，填个昵称就能实时发表评论与楼中楼回复</span>
               <div class="comments-panel-actions">
                 <button class="comments-mini-btn" type="button" data-refresh-comment>刷新评论</button>
-                <a class="comments-mini-btn is-link" data-discussion-link href="https://github.com/karlrafaelr0386-wq/ygn-2026/discussions" target="_blank" rel="noopener noreferrer">原帖 →</a>
+                <button class="comments-mini-btn is-curator-mini" type="button" data-open-curator-modal>${commentState.curatorVerified ? "主编已认证" : "主编认证"}</button>
               </div>
             </div>
-            <div class="giscus-mount"></div>
+            <div class="ygn-comments-mount" data-comment-thread="${escapeHtml(getWorkThreadKey(item.title))}"></div>
           </div>
         </div>
       </article>
@@ -1898,19 +1911,16 @@
       if (commentToggleBtn) {
         const block = commentToggleBtn.closest(".work-comments-block");
         const panel = block?.querySelector(".comments-panel");
-        const mount = block?.querySelector(".giscus-mount");
+        const mount = block?.querySelector(".ygn-comments-mount");
         const stateLabel = commentToggleBtn.querySelector(".comments-state");
         const expanded = commentToggleBtn.getAttribute("aria-expanded") === "true";
         commentToggleBtn.setAttribute("aria-expanded", String(!expanded));
         if (block) block.classList.toggle("is-open", !expanded);
         if (panel) panel.hidden = expanded;
         if (stateLabel) stateLabel.textContent = expanded ? "展开评论" : "收起评论";
-        if (!expanded && mount && !mount.dataset.giscusMounted) {
-          mountGiscusWidget(mount, {
-            term: block.dataset.commentTerm,
-            anchorId: block.id,
-            countEl: block.querySelector(".comments-live-count"),
-            linkEl: block.querySelector("[data-discussion-link]")
+        if (!expanded && mount && block) {
+          mountNativeCommentWidget(mount, block.dataset.commentThread, {
+            placeholder: `聊聊你对《${block.dataset.workTitle || "这部作品"}》的感想、吐槽或补完…`
           });
         }
         return;
@@ -1919,16 +1929,16 @@
       const refreshCommentBtn = e.target.closest("[data-refresh-comment]");
       if (refreshCommentBtn) {
         const block = refreshCommentBtn.closest(".work-comments-block");
-        const mount = block?.querySelector(".giscus-mount");
-        if (mount && block) {
-          mountGiscusWidget(mount, {
-            term: block.dataset.commentTerm,
-            anchorId: block.id,
-            countEl: block.querySelector(".comments-live-count"),
-            linkEl: block.querySelector("[data-discussion-link]"),
-            forceReload: true
-          });
+        const threadKey = block?.dataset.commentThread;
+        if (threadKey) {
+          loadThreadComments(threadKey, { force: true });
         }
+        return;
+      }
+
+      const curatorModalBtn = e.target.closest("[data-open-curator-modal]");
+      if (curatorModalBtn) {
+        openCuratorModal();
         return;
       }
 
@@ -1973,6 +1983,7 @@
       if (e.key === "Escape") {
         closeLightbox();
         closeTocDrawer();
+        closeCuratorModal();
         setBubbleOpen(false);
       }
     });
@@ -2010,7 +2021,7 @@
       });
     }
 
-    // 全站留言板快捷直达与刷新
+    // 全站留言板快捷直达、刷新与主编认证弹窗
     const scrollToGuestbook = () => {
       const gb = document.getElementById("guestbook");
       if (!gb) return;
@@ -2020,231 +2031,924 @@
     document.getElementById("heroGuestbookJump")?.addEventListener("click", scrollToGuestbook);
     document.getElementById("guestbookFab")?.addEventListener("click", scrollToGuestbook);
     document.getElementById("guestbookRefreshBtn")?.addEventListener("click", () => {
-      const mount = document.getElementById("guestbookMount");
-      if (!mount) return;
-      mountGiscusWidget(mount, {
-        term: GISCUS_CONFIG.guestbookTerm,
-        anchorId: "guestbook",
-        countEl: document.getElementById("guestbookCountPill"),
-        linkEl: document.getElementById("guestbookDiscussLink"),
-        forceReload: true
-      });
+      ensureGuestbookMounted();
+      loadThreadComments(COMMENT_CONFIG.guestbookThreadKey, { force: true });
+      fetchCommentCounts();
     });
+    document.getElementById("curatorAuthBtn")?.addEventListener("click", openCuratorModal);
+    document.getElementById("curatorModalClose")?.addEventListener("click", closeCuratorModal);
+    document.getElementById("curatorModalBackdrop")?.addEventListener("click", closeCuratorModal);
+    document.getElementById("curatorModalForm")?.addEventListener("submit", handleCuratorVerifySubmit);
+    document.getElementById("curatorModalLogout")?.addEventListener("click", handleCuratorLogout);
   }
 
   /* ------------------------------------------------------------------------
-     多实例 Giscus 线上实时评论系统（支持全站留言板 + 93 部作品独立评论区互不干扰）
+     YGN 原生免登录实时评论系统（Supabase Postgres + RLS + Realtime WebSocket）
+     支持：全站留言板 + 93 部作品独立评论区 + 楼中楼回复 + 主编认证徽章与一键删评
      ------------------------------------------------------------------------ */
-  function isOnlineHttpContext() {
-    return window.location.protocol === "http:" || window.location.protocol === "https:";
+  function getWorkThreadKey(title) {
+    return `work:${String(title || "").trim()}`;
   }
 
-  function bootstrapGiscusSession() {
-    if (!isOnlineHttpContext()) return "";
-    let session = "";
+  function getSavedNickname() {
     try {
-      const url = new URL(window.location.href);
-      const fromUrl = url.searchParams.get("giscus") || "";
-      const saved = localStorage.getItem("giscus-session");
-      if (fromUrl) {
-        session = fromUrl;
-        localStorage.setItem("giscus-session", JSON.stringify(fromUrl));
-        url.searchParams.delete("giscus");
-        window.history.replaceState(undefined, document.title, url.toString());
-      } else if (saved) {
-        session = JSON.parse(saved) || "";
-      }
-    } catch (err) {
-      try {
-        localStorage.removeItem("giscus-session");
-      } catch (_) {}
+      return localStorage.getItem(COMMENT_CONFIG.nicknameStorageKey) || "";
+    } catch (_) {
+      return "";
     }
-    return session;
   }
 
-  function buildGiscusIframeUrl(term, anchorId, session) {
-    const baseUrl = new URL(window.location.href);
-    baseUrl.searchParams.delete("giscus");
-    baseUrl.hash = "";
-    const cleanUrl = baseUrl.toString();
-    const originVal = anchorId ? `${cleanUrl}#${anchorId}` : cleanUrl;
-    const descMeta = document.querySelector("meta[name='description']");
+  function saveNickname(name) {
+    try {
+      localStorage.setItem(COMMENT_CONFIG.nicknameStorageKey, name);
+    } catch (_) {}
+  }
 
-    const params = new URLSearchParams({
-      origin: originVal,
-      session: session || "",
-      theme: GISCUS_CONFIG.theme,
-      reactionsEnabled: "1",
-      emitMetadata: "1",
-      inputPosition: "top",
-      repo: GISCUS_CONFIG.repo,
-      repoId: GISCUS_CONFIG.repoId,
-      category: GISCUS_CONFIG.category,
-      categoryId: GISCUS_CONFIG.categoryId,
-      strict: "1",
-      description: descMeta ? descMeta.content : "",
-      backLink: originVal,
-      term
+  function getAvatarPalette(name) {
+    const palettes = [
+      ["#6db3cc", "#4b89a2"],
+      ["#d993a6", "#b86b82"],
+      ["#938cc4", "#6e65a3"],
+      ["#79b09a", "#528c75"],
+      ["#d6a273", "#b47c4b"],
+      ["#7a9fc9", "#5278a4"]
+    ];
+    let hash = 0;
+    const str = String(name || "访客");
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    return palettes[hash % palettes.length];
+  }
+
+  function getAvatarInitial(name) {
+    const clean = String(name || "客").trim();
+    if (!clean) return "客";
+    const first = Array.from(clean)[0];
+    return /[a-z]/i.test(first) ? first.toUpperCase() : first;
+  }
+
+  function formatCommentTime(isoStr) {
+    const date = new Date(isoStr);
+    if (Number.isNaN(date.getTime())) return "";
+    const now = Date.now();
+    const diffSec = Math.floor((now - date.getTime()) / 1000);
+    if (diffSec < 45) return "刚刚";
+    if (diffSec < 3600) return `${Math.max(1, Math.floor(diffSec / 60))} 分钟前`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
+    const pad = (n) => String(n).padStart(2, "0");
+    const y = date.getFullYear();
+    const m = pad(date.getMonth() + 1);
+    const d = pad(date.getDate());
+    const hh = pad(date.getHours());
+    const mm = pad(date.getMinutes());
+    const curY = new Date().getFullYear();
+    return y === curY ? `${m}-${d} ${hh}:${mm}` : `${y}-${m}-${d} ${hh}:${mm}`;
+  }
+
+  function formatFullTime(isoStr) {
+    const date = new Date(isoStr);
+    if (Number.isNaN(date.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function getSupabaseClient() {
+    if (commentState.client) return commentState.client;
+    const sdk = window.supabase;
+    if (!sdk || typeof sdk.createClient !== "function") {
+      return null;
+    }
+    commentState.client = sdk.createClient(
+      COMMENT_CONFIG.supabaseUrl,
+      COMMENT_CONFIG.publishableKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      }
+    );
+    return commentState.client;
+  }
+
+  function updateRealtimeBadge(status) {
+    commentState.realtimeStatus = status;
+    const el = document.getElementById("guestbookLiveBadge");
+    if (!el) return;
+    el.classList.remove("is-live", "is-warn");
+    if (status === "live") {
+      el.textContent = "实时已连接";
+      el.classList.add("is-live");
+    } else if (status === "offline") {
+      el.textContent = "手动刷新模式";
+      el.classList.add("is-warn");
+    } else {
+      el.textContent = "连接中…";
+    }
+  }
+
+  function syncCuratorUiAcrossPage() {
+    const authBtn = document.getElementById("curatorAuthBtn");
+    if (authBtn) {
+      authBtn.textContent = commentState.curatorVerified ? "YGN 主编模式" : "主编认证";
+      authBtn.classList.toggle("is-verified", commentState.curatorVerified);
+    }
+
+    document.querySelectorAll("[data-open-curator-modal]").forEach((btn) => {
+      btn.textContent = commentState.curatorVerified ? "主编已认证" : "主编认证";
+      btn.classList.toggle("is-verified", commentState.curatorVerified);
     });
 
-    return `${GISCUS_CONFIG.originHost}/${GISCUS_CONFIG.lang}/widget?${params.toString()}`;
-  }
-
-  function bindGlobalGiscusMessageRouter() {
-    if (giscusMessageBound) return;
-    giscusMessageBound = true;
-
-    window.addEventListener("message", (event) => {
-      if (event.origin !== GISCUS_CONFIG.originHost) return;
-      const data = event.data;
-      if (typeof data !== "object" || !data || !data.giscus) return;
-
-      let matched = null;
-      for (const [frame, meta] of giscusInstances.entries()) {
-        if (!document.body.contains(frame)) {
-          giscusInstances.delete(frame);
-          continue;
-        }
-        if (frame.contentWindow === event.source) {
-          matched = { frame, meta };
-          break;
-        }
-      }
-      if (!matched) return;
-
-      const g = data.giscus;
-      if (g.resizeHeight) {
-        matched.frame.style.height = `${Math.max(160, Number(g.resizeHeight))}px`;
-      }
-
-      if (g.discussion) {
-        const total =
-          Number(g.discussion.totalCommentCount || 0) +
-          Number(g.discussion.totalReplyCount || 0);
-        if (matched.meta.countEl) {
-          matched.meta.countEl.textContent = total > 0 ? `${total} 条评论` : "抢沙发";
-          matched.meta.countEl.hidden = false;
-        }
-        if (matched.meta.linkEl && g.discussion.url) {
-          matched.meta.linkEl.href = g.discussion.url;
-        }
-      }
-
-      if (g.signOut) {
-        try {
-          localStorage.removeItem("giscus-session");
-        } catch (_) {}
-        matched.frame.src = buildGiscusIframeUrl(matched.meta.term, matched.meta.anchorId, "");
-      } else if (typeof g.error === "string") {
-        if (
-          g.error.includes("Bad credentials") ||
-          g.error.includes("Invalid state value") ||
-          g.error.includes("State has expired")
-        ) {
-          try {
-            if (localStorage.getItem("giscus-session") !== null) {
-              localStorage.removeItem("giscus-session");
-              matched.frame.src = buildGiscusIframeUrl(matched.meta.term, matched.meta.anchorId, "");
-            }
-          } catch (_) {}
-        }
+    document.querySelectorAll(".ygn-comments-mount[data-comment-mounted='true']").forEach((mountEl) => {
+      const threadKey = mountEl.dataset.commentThread;
+      updateComposerCuratorState(mountEl);
+      if (threadKey && commentState.loadedThreads.has(threadKey)) {
+        renderThreadCommentList(mountEl, threadKey);
       }
     });
   }
 
-  function mountGiscusWidget(containerEl, opts) {
-    if (!containerEl) return;
-    if (containerEl.dataset.giscusMounted && !opts.forceReload) return;
+  function updateComposerCuratorState(mountEl) {
+    const authorWrap = mountEl.querySelector(".ygn-composer-identity");
+    const submitBtn = mountEl.querySelector(".ygn-composer-submit");
+    if (!authorWrap || !submitBtn) return;
 
-    if (!isOnlineHttpContext()) {
-      containerEl.dataset.giscusMounted = "local";
-      containerEl.innerHTML = `
-        <div class="giscus-local-notice">
-          <div class="giscus-local-copy">
-            <strong>本地预览模式 · 线上实时评论将在在线网址启用</strong>
-            <p>评论系统基于 GitHub Discussions（Giscus）构建，需在在线网页域名下完成 GitHub 登录与实时同步。</p>
+    if (commentState.curatorVerified) {
+      authorWrap.innerHTML = `
+        <span class="ygn-curator-active-chip">
+          <img class="ygn-curator-mini-avatar" src="${escapeHtml(COMMENT_CONFIG.curatorAvatar)}" alt="" />
+          <strong>${escapeHtml(COMMENT_CONFIG.curatorName)}</strong>
+          <span class="ygn-curator-badge">YGN 主编</span>
+        </span>
+      `;
+      submitBtn.textContent = "以主编身份发送";
+    } else {
+      const existingInput = authorWrap.querySelector(".ygn-nickname-input");
+      if (!existingInput) {
+        authorWrap.innerHTML = `
+          <label class="ygn-nickname-field">
+            <span class="ygn-nickname-label">昵称</span>
+            <input
+              class="ygn-nickname-input"
+              type="text"
+              maxlength="${COMMENT_CONFIG.maxNameLen}"
+              placeholder="填个昵称（免登录）"
+              value="${escapeHtml(getSavedNickname())}"
+              autocomplete="nickname"
+            />
+          </label>
+        `;
+      }
+      submitBtn.textContent = "发送留言";
+    }
+  }
+
+  function refreshAllCountBadges() {
+    const gbCount = commentState.counts.get(COMMENT_CONFIG.guestbookThreadKey) || 0;
+    const gbPill = document.getElementById("guestbookCountPill");
+    if (gbPill) {
+      gbPill.textContent = gbCount > 0 ? `${gbCount} 条留言` : "抢个沙发";
+      gbPill.hidden = false;
+    }
+
+    document.querySelectorAll(".work-comments-block[data-comment-thread]").forEach((block) => {
+      const tk = block.dataset.commentThread;
+      const count = commentState.counts.get(tk) || 0;
+      const countEl = block.querySelector(".comments-live-count");
+      if (!countEl) return;
+      if (count > 0) {
+        countEl.textContent = `${count} 条评论`;
+        countEl.hidden = false;
+      } else {
+        countEl.textContent = "";
+        countEl.hidden = true;
+      }
+    });
+  }
+
+  async function fetchCommentCounts() {
+    const client = getSupabaseClient();
+    if (!client) return;
+    try {
+      const { data, error } = await client.rpc("get_ygn_comment_counts");
+      if (error) throw error;
+      commentState.counts.clear();
+      if (Array.isArray(data)) {
+        for (const row of data) {
+          if (row && row.thread_key) {
+            commentState.counts.set(row.thread_key, Number(row.comment_count || 0));
+          }
+        }
+      }
+      refreshAllCountBadges();
+    } catch (err) {
+      console.warn("获取评论计数失败：", err);
+    }
+  }
+
+  function getThreadContainers(threadKey) {
+    return Array.from(document.querySelectorAll(".ygn-comments-mount[data-comment-mounted='true']")).filter(
+      (el) => el.dataset.commentThread === threadKey
+    );
+  }
+
+  function mountNativeCommentWidget(mountEl, threadKey, opts = {}) {
+    if (!mountEl || !threadKey) return;
+    mountEl.dataset.commentThread = threadKey;
+
+    if (mountEl.dataset.commentMounted !== "true") {
+      mountEl.dataset.commentMounted = "true";
+      const placeholder =
+        opts.placeholder || "写点什么吧：安利新作、锐评打分，或者留下一句此刻的心情…";
+
+      mountEl.innerHTML = `
+        <form class="ygn-composer" novalidate>
+          <div class="ygn-composer-top">
+            <div class="ygn-composer-identity"></div>
+            <span class="ygn-composer-shortcut">Ctrl + Enter 快速发送</span>
           </div>
-          <a class="giscus-local-btn" href="${GISCUS_CONFIG.liveSiteUrl}${opts.anchorId ? "#" + encodeURIComponent(opts.anchorId) : ""}" target="_blank" rel="noopener noreferrer">
-            前往在线版留言 →
-          </a>
+          <div class="ygn-reply-banner" hidden>
+            <span class="ygn-reply-banner-text"></span>
+            <button class="ygn-reply-cancel" type="button">取消回复</button>
+          </div>
+          <textarea
+            class="ygn-composer-textarea"
+            rows="3"
+            maxlength="${COMMENT_CONFIG.maxBodyLen}"
+            placeholder="${escapeHtml(placeholder)}"
+          ></textarea>
+          <div class="ygn-composer-foot">
+            <span class="ygn-composer-meta">
+              <span class="ygn-char-count">0 / ${COMMENT_CONFIG.maxBodyLen}</span>
+              <span class="ygn-composer-feedback" hidden></span>
+            </span>
+            <button class="ygn-composer-submit" type="submit">发送留言</button>
+          </div>
+        </form>
+        <div class="ygn-comment-list" aria-live="polite"></div>
+      `;
+
+      updateComposerCuratorState(mountEl);
+      bindCommentWidgetEvents(mountEl, threadKey);
+    }
+
+    if (commentState.loadedThreads.has(threadKey)) {
+      renderThreadCommentList(mountEl, threadKey);
+    } else {
+      loadThreadComments(threadKey);
+    }
+  }
+
+  function setComposerFeedback(mountEl, message, isError = false) {
+    const fb = mountEl.querySelector(".ygn-composer-feedback");
+    if (!fb) return;
+    if (!message) {
+      fb.hidden = true;
+      fb.textContent = "";
+      fb.classList.remove("is-error", "is-ok");
+      return;
+    }
+    fb.textContent = message;
+    fb.hidden = false;
+    fb.classList.toggle("is-error", isError);
+    fb.classList.toggle("is-ok", !isError);
+  }
+
+  function setReplyTarget(mountEl, threadKey, target) {
+    const banner = mountEl.querySelector(".ygn-reply-banner");
+    const bannerText = mountEl.querySelector(".ygn-reply-banner-text");
+    const textarea = mountEl.querySelector(".ygn-composer-textarea");
+    if (!target) {
+      commentState.replyTargets.delete(threadKey);
+      if (banner) banner.hidden = true;
+      return;
+    }
+    commentState.replyTargets.set(threadKey, target);
+    if (banner && bannerText) {
+      bannerText.textContent = `正在回复 @${target.authorName}`;
+      banner.hidden = false;
+    }
+    if (textarea) {
+      if (target.mentionPrefix && !textarea.value.startsWith(target.mentionPrefix)) {
+        textarea.value = `${target.mentionPrefix}${textarea.value}`;
+        const counter = mountEl.querySelector(".ygn-char-count");
+        if (counter) counter.textContent = `${textarea.value.length} / ${COMMENT_CONFIG.maxBodyLen}`;
+      }
+      textarea.focus();
+    }
+  }
+
+  function bindCommentWidgetEvents(mountEl, threadKey) {
+    const form = mountEl.querySelector(".ygn-composer");
+    const textarea = mountEl.querySelector(".ygn-composer-textarea");
+    const counter = mountEl.querySelector(".ygn-char-count");
+    const cancelReplyBtn = mountEl.querySelector(".ygn-reply-cancel");
+    const listEl = mountEl.querySelector(".ygn-comment-list");
+
+    mountEl.addEventListener("input", (e) => {
+      if (e.target.classList.contains("ygn-nickname-input")) {
+        const val = e.target.value;
+        saveNickname(val);
+        document.querySelectorAll(".ygn-nickname-input").forEach((inp) => {
+          if (inp !== e.target) inp.value = val;
+        });
+      }
+    });
+
+    if (textarea) {
+      textarea.addEventListener("input", () => {
+        if (counter) counter.textContent = `${textarea.value.length} / ${COMMENT_CONFIG.maxBodyLen}`;
+        setComposerFeedback(mountEl, "");
+      });
+      textarea.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          form?.requestSubmit();
+        }
+      });
+    }
+
+    cancelReplyBtn?.addEventListener("click", () => {
+      setReplyTarget(mountEl, threadKey, null);
+    });
+
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await handleCommentSubmit(mountEl, threadKey);
+    });
+
+    listEl?.addEventListener("click", async (e) => {
+      const retryBtn = e.target.closest("[data-retry-thread]");
+      if (retryBtn) {
+        loadThreadComments(threadKey, { force: true });
+        return;
+      }
+
+      const replyBtn = e.target.closest("[data-reply-root-id]");
+      if (replyBtn) {
+        const rootId = Number(replyBtn.dataset.replyRootId);
+        const authorName = replyBtn.dataset.replyAuthor || "访客";
+        const isNestedReply = replyBtn.dataset.replyNested === "true";
+        setReplyTarget(mountEl, threadKey, {
+          parentId: rootId,
+          authorName,
+          mentionPrefix: isNestedReply ? `回复 @${authorName}：` : ""
+        });
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-delete-comment-id]");
+      if (delBtn) {
+        const commentId = Number(delBtn.dataset.deleteCommentId);
+        if (delBtn.dataset.confirmPending !== "true") {
+          delBtn.dataset.confirmPending = "true";
+          delBtn.textContent = "确认删除？";
+          delBtn.classList.add("is-confirming");
+          setTimeout(() => {
+            if (delBtn.isConnected && delBtn.dataset.confirmPending === "true") {
+              delBtn.dataset.confirmPending = "";
+              delBtn.textContent = "删除";
+              delBtn.classList.remove("is-confirming");
+            }
+          }, 4200);
+          return;
+        }
+        await handleDeleteComment(delBtn, threadKey, commentId);
+      }
+    });
+  }
+
+  async function loadThreadComments(threadKey, opts = {}) {
+    const client = getSupabaseClient();
+    const containers = getThreadContainers(threadKey);
+
+    if (!client) {
+      commentState.threadErrors.set(threadKey, "评论组件未能加载，请刷新页面重试。");
+      containers.forEach((c) => renderThreadCommentList(c, threadKey));
+      return;
+    }
+
+    if (commentState.loadingThreads.has(threadKey) && !opts.force) return;
+    commentState.loadingThreads.add(threadKey);
+    commentState.threadErrors.delete(threadKey);
+    containers.forEach((c) => renderThreadCommentList(c, threadKey));
+
+    try {
+      const { data, error } = await client
+        .from("ygn_comments")
+        .select("id, thread_key, parent_id, author_name, body, is_curator, created_at")
+        .eq("thread_key", threadKey)
+        .order("created_at", { ascending: true });
+
+      if (error) throw error;
+
+      const rows = Array.isArray(data) ? data : [];
+      commentState.threads.set(threadKey, rows);
+      commentState.loadedThreads.add(threadKey);
+      commentState.counts.set(threadKey, rows.length);
+      refreshAllCountBadges();
+    } catch (err) {
+      console.error(`加载评论区 [${threadKey}] 失败：`, err);
+      commentState.threadErrors.set(threadKey, "云端评论暂时连接不畅，请稍后点此重试。");
+    } finally {
+      commentState.loadingThreads.delete(threadKey);
+      getThreadContainers(threadKey).forEach((c) => renderThreadCommentList(c, threadKey));
+    }
+  }
+
+  function renderSingleCommentItem(row, rootId, isNested = false) {
+    const isCurator = Boolean(row.is_curator);
+    const displayName = isCurator ? COMMENT_CONFIG.curatorName : row.author_name;
+    const [colA, colB] = getAvatarPalette(displayName);
+    const avatarHtml = isCurator
+      ? `<span class="ygn-c-avatar is-curator"><img src="${escapeHtml(COMMENT_CONFIG.curatorAvatar)}" alt="${escapeHtml(displayName)}" loading="lazy" /></span>`
+      : `<span class="ygn-c-avatar" style="background: linear-gradient(135deg, ${colA}, ${colB});">${escapeHtml(getAvatarInitial(displayName))}</span>`;
+
+    const deleteBtnHtml = commentState.curatorVerified
+      ? `<button class="ygn-c-action-btn is-danger" type="button" data-delete-comment-id="${row.id}">删除</button>`
+      : "";
+
+    return `
+      <div class="ygn-c-item ${isNested ? "is-reply" : ""} ${isCurator ? "is-curator-item" : ""}" data-comment-id="${row.id}">
+        ${avatarHtml}
+        <div class="ygn-c-main">
+          <div class="ygn-c-head">
+            <span class="ygn-c-author">${escapeHtml(displayName)}</span>
+            ${isCurator ? `<span class="ygn-curator-badge">YGN 主编</span>` : ""}
+            <time class="ygn-c-time" datetime="${escapeHtml(row.created_at)}" title="${escapeHtml(formatFullTime(row.created_at))}">${escapeHtml(formatCommentTime(row.created_at))}</time>
+          </div>
+          <div class="ygn-c-body">${escapeHtml(row.body)}</div>
+          <div class="ygn-c-actions">
+            <button
+              class="ygn-c-action-btn"
+              type="button"
+              data-reply-root-id="${rootId}"
+              data-reply-author="${escapeHtml(displayName)}"
+              data-reply-nested="${isNested ? "true" : "false"}"
+            >回复</button>
+            ${deleteBtnHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderThreadCommentList(mountEl, threadKey) {
+    const listEl = mountEl.querySelector(".ygn-comment-list");
+    if (!listEl) return;
+
+    if (commentState.loadingThreads.has(threadKey) && !commentState.loadedThreads.has(threadKey)) {
+      listEl.innerHTML = `<div class="ygn-comments-placeholder">正在连接云端留言…</div>`;
+      return;
+    }
+
+    const errMsg = commentState.threadErrors.get(threadKey);
+    if (errMsg && !commentState.loadedThreads.has(threadKey)) {
+      listEl.innerHTML = `
+        <div class="ygn-comments-error">
+          <span>${escapeHtml(errMsg)}</span>
+          <button class="comments-mini-btn" type="button" data-retry-thread>重新连接</button>
         </div>
       `;
       return;
     }
 
-    bindGlobalGiscusMessageRouter();
-    const session = bootstrapGiscusSession();
-
-    // Remove previous instance if reloading
-    const prevFrame = containerEl.querySelector("iframe.giscus-frame");
-    if (prevFrame) {
-      giscusInstances.delete(prevFrame);
-    }
-
-    containerEl.dataset.giscusMounted = "true";
-    containerEl.innerHTML = `<div class="giscus-loading-hint">正在连接 GitHub 实时评论区…</div>`;
-
-    const iframe = document.createElement("iframe");
-    iframe.className = "giscus-frame is-loading";
-    iframe.title = `评论区 · ${opts.term}`;
-    iframe.scrolling = "no";
-    iframe.allow = "clipboard-write";
-    iframe.loading = "lazy";
-    iframe.src = buildGiscusIframeUrl(opts.term, opts.anchorId, session);
-
-    iframe.addEventListener("load", () => {
-      iframe.classList.remove("is-loading");
-      const hint = containerEl.querySelector(".giscus-loading-hint");
-      if (hint) hint.remove();
-    });
-
-    giscusInstances.set(iframe, {
-      term: opts.term,
-      anchorId: opts.anchorId,
-      countEl: opts.countEl || null,
-      linkEl: opts.linkEl || null
-    });
-
-    containerEl.appendChild(iframe);
-  }
-
-  function ensureGuestbookMounted() {
-    if (guestbookMounted) return;
-    guestbookMounted = true;
-    const mount = document.getElementById("guestbookMount");
-    if (!mount) return;
-    mountGiscusWidget(mount, {
-      term: GISCUS_CONFIG.guestbookTerm,
-      anchorId: "guestbook",
-      countEl: document.getElementById("guestbookCountPill"),
-      linkEl: document.getElementById("guestbookDiscussLink")
-    });
-  }
-
-  function initGuestbookObserver() {
-    bootstrapGiscusSession();
-    const gbEl = document.getElementById("guestbook");
-    if (!gbEl) return;
-
-    if (window.location.hash === "#guestbook") {
-      ensureGuestbookMounted();
+    const rows = commentState.threads.get(threadKey) || [];
+    if (!rows.length) {
+      listEl.innerHTML = `
+        <div class="ygn-comments-empty">
+          还没有人留言，来写下第一条吧。
+        </div>
+      `;
       return;
     }
 
-    if ("IntersectionObserver" in window) {
-      const obs = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) {
-            ensureGuestbookMounted();
-            obs.disconnect();
-          }
-        },
-        { rootMargin: "320px 0px" }
-      );
-      obs.observe(gbEl);
-    } else {
-      ensureGuestbookMounted();
+    const byId = new Map(rows.map((r) => [Number(r.id), r]));
+    const roots = [];
+    const repliesByRoot = new Map();
+
+    for (const row of rows) {
+      const pid = row.parent_id ? Number(row.parent_id) : null;
+      if (pid && byId.has(pid)) {
+        // Resolve to top-level ancestor for clean 2-level threading
+        let rootId = pid;
+        let guard = 0;
+        while (byId.has(rootId) && byId.get(rootId).parent_id && guard < 8) {
+          rootId = Number(byId.get(rootId).parent_id);
+          guard++;
+        }
+        if (!repliesByRoot.has(rootId)) repliesByRoot.set(rootId, []);
+        repliesByRoot.get(rootId).push(row);
+      } else {
+        roots.push(row);
+      }
     }
+
+    // Top-level newest first; replies oldest first
+    roots.sort((a, b) => new Date(b.created_at) - new Date(a.created_at) || Number(b.id) - Number(a.id));
+
+    listEl.innerHTML = roots
+      .map((root) => {
+        const rootId = Number(root.id);
+        const children = (repliesByRoot.get(rootId) || []).sort(
+          (a, b) => new Date(a.created_at) - new Date(b.created_at) || Number(a.id) - Number(b.id)
+        );
+        const repliesHtml = children.length
+          ? `<div class="ygn-c-replies">${children
+              .map((child) => renderSingleCommentItem(child, rootId, true))
+              .join("")}</div>`
+          : "";
+        return `
+          <div class="ygn-c-thread">
+            ${renderSingleCommentItem(root, rootId, false)}
+            ${repliesHtml}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function mergeInsertedComment(row) {
+    if (!row || !row.thread_key) return;
+    const tk = row.thread_key;
+    const rowId = Number(row.id);
+
+    if (commentState.loadedThreads.has(tk)) {
+      const list = commentState.threads.get(tk) || [];
+      if (!list.some((item) => Number(item.id) === rowId)) {
+        list.push(row);
+        commentState.threads.set(tk, list);
+        commentState.counts.set(tk, list.length);
+        refreshAllCountBadges();
+        getThreadContainers(tk).forEach((c) => renderThreadCommentList(c, tk));
+      }
+    } else {
+      commentState.counts.set(tk, (commentState.counts.get(tk) || 0) + 1);
+      refreshAllCountBadges();
+    }
+  }
+
+  function mergeDeletedComment(oldRow) {
+    if (!oldRow) return;
+    const targetId = Number(oldRow.id);
+    let affectedThread = oldRow.thread_key || null;
+
+    if (!affectedThread) {
+      for (const [tk, list] of commentState.threads.entries()) {
+        if (list.some((item) => Number(item.id) === targetId)) {
+          affectedThread = tk;
+          break;
+        }
+      }
+    }
+
+    if (affectedThread && commentState.loadedThreads.has(affectedThread)) {
+      const list = commentState.threads.get(affectedThread) || [];
+      const next = list.filter(
+        (item) => Number(item.id) !== targetId && Number(item.parent_id) !== targetId
+      );
+      if (next.length !== list.length) {
+        commentState.threads.set(affectedThread, next);
+        commentState.counts.set(affectedThread, next.length);
+        refreshAllCountBadges();
+        getThreadContainers(affectedThread).forEach((c) => renderThreadCommentList(c, affectedThread));
+      }
+    }
+    fetchCommentCounts();
+  }
+
+  async function handleCommentSubmit(mountEl, threadKey) {
+    const client = getSupabaseClient();
+    const textarea = mountEl.querySelector(".ygn-composer-textarea");
+    const submitBtn = mountEl.querySelector(".ygn-composer-submit");
+    const counter = mountEl.querySelector(".ygn-char-count");
+    if (!client || !textarea || !submitBtn) {
+      setComposerFeedback(mountEl, "云端服务尚未就绪，请稍后再试。", true);
+      return;
+    }
+
+    const body = textarea.value.trim();
+    if (!body) {
+      setComposerFeedback(mountEl, "请先写点内容再发送哦。", true);
+      textarea.focus();
+      return;
+    }
+    if (body.length > COMMENT_CONFIG.maxBodyLen) {
+      setComposerFeedback(mountEl, `单条留言最多 ${COMMENT_CONFIG.maxBodyLen} 字。`, true);
+      return;
+    }
+
+    let authorName = COMMENT_CONFIG.curatorName;
+    if (!commentState.curatorVerified) {
+      const nameInput = mountEl.querySelector(".ygn-nickname-input");
+      authorName = (nameInput?.value || "").trim();
+      if (!authorName) {
+        setComposerFeedback(mountEl, "请先填一个昵称（不用登录）。", true);
+        nameInput?.focus();
+        return;
+      }
+      if (authorName.length > COMMENT_CONFIG.maxNameLen) {
+        setComposerFeedback(mountEl, `昵称最多 ${COMMENT_CONFIG.maxNameLen} 个字。`, true);
+        return;
+      }
+      saveNickname(authorName);
+    }
+
+    const now = Date.now();
+    if (now - commentState.lastSubmitAt < COMMENT_CONFIG.submitCooldownMs) {
+      setComposerFeedback(mountEl, "发得太快啦，请稍等两秒再发。", true);
+      return;
+    }
+
+    const replyTarget = commentState.replyTargets.get(threadKey) || null;
+    const parentId = replyTarget ? Number(replyTarget.parentId) : null;
+
+    const prevText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = "发送中…";
+    setComposerFeedback(mountEl, "");
+
+    try {
+      let insertedRow = null;
+      if (commentState.curatorVerified) {
+        const { data, error } = await client.rpc("post_curator_comment", {
+          p_thread_key: threadKey,
+          p_parent_id: parentId,
+          p_body: body,
+          p_passcode: commentState.curatorPasscode
+        });
+        if (error) throw error;
+        insertedRow = data;
+      } else {
+        const { data, error } = await client
+          .from("ygn_comments")
+          .insert({
+            thread_key: threadKey,
+            parent_id: parentId,
+            author_name: authorName,
+            body,
+            is_curator: false
+          })
+          .select("id, thread_key, parent_id, author_name, body, is_curator, created_at")
+          .single();
+        if (error) throw error;
+        insertedRow = data;
+      }
+
+      commentState.lastSubmitAt = Date.now();
+      textarea.value = "";
+      if (counter) counter.textContent = `0 / ${COMMENT_CONFIG.maxBodyLen}`;
+      setReplyTarget(mountEl, threadKey, null);
+      if (insertedRow) {
+        mergeInsertedComment(insertedRow);
+      } else {
+        await loadThreadComments(threadKey, { force: true });
+      }
+      setComposerFeedback(mountEl, "已实时发布！", false);
+      setTimeout(() => setComposerFeedback(mountEl, ""), 2400);
+    } catch (err) {
+      console.error("发送留言失败：", err);
+      const rawMsg = String(err?.message || "");
+      if (rawMsg.includes("invalid_passcode")) {
+        clearCuratorSession();
+        setComposerFeedback(mountEl, "主编暗号已失效，请重新验证。", true);
+      } else {
+        setComposerFeedback(mountEl, "发送失败，请检查网络后重试。", true);
+      }
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = commentState.curatorVerified ? "以主编身份发送" : prevText;
+    }
+  }
+
+  async function handleDeleteComment(btnEl, threadKey, commentId) {
+    const client = getSupabaseClient();
+    if (!client || !commentState.curatorVerified) return;
+    btnEl.disabled = true;
+    btnEl.textContent = "删除中…";
+
+    try {
+      const { error } = await client.rpc("delete_ygn_comment", {
+        p_comment_id: commentId,
+        p_passcode: commentState.curatorPasscode
+      });
+      if (error) throw error;
+      mergeDeletedComment({ id: commentId, thread_key: threadKey });
+    } catch (err) {
+      console.error("删除留言失败：", err);
+      btnEl.disabled = false;
+      btnEl.dataset.confirmPending = "";
+      btnEl.textContent = "删除失败";
+      btnEl.classList.remove("is-confirming");
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     主编身份验证弹窗（仅在当前标签页 sessionStorage 暂存）
+     ------------------------------------------------------------------------ */
+  function openCuratorModal() {
+    const modal = document.getElementById("curatorModal");
+    const input = document.getElementById("curatorPasscodeInput");
+    const status = document.getElementById("curatorModalStatus");
+    const submitBtn = document.getElementById("curatorModalSubmit");
+    const logoutBtn = document.getElementById("curatorModalLogout");
+    const desc = document.getElementById("curatorModalDesc");
+    if (!modal) return;
+
+    if (status) {
+      status.hidden = true;
+      status.textContent = "";
+      status.classList.remove("is-error", "is-ok");
+    }
+
+    if (commentState.curatorVerified) {
+      if (desc) {
+        desc.textContent =
+          "当前已处于「YGN 主编 · Yoroizuka」认证状态：发言将附带主编专属头像与徽章，并可直接删除任意评论。";
+      }
+      if (input) input.hidden = true;
+      if (submitBtn) submitBtn.hidden = true;
+      if (logoutBtn) logoutBtn.hidden = false;
+    } else {
+      if (desc) {
+        desc.textContent =
+          "输入主编管理暗号后，将点亮「YGN 主编 · Yoroizuka」专属头像与徽章，并在全站评论区解锁一键删评权限（仅当前标签页有效，关闭即清除）。";
+      }
+      if (input) {
+        input.hidden = false;
+        input.value = "";
+      }
+      if (submitBtn) {
+        submitBtn.hidden = false;
+        submitBtn.disabled = false;
+        submitBtn.textContent = "验证并开启主编模式";
+      }
+      if (logoutBtn) logoutBtn.hidden = true;
+    }
+
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    if (!commentState.curatorVerified) {
+      requestAnimationFrame(() => input?.focus());
+    }
+  }
+
+  function closeCuratorModal() {
+    const modal = document.getElementById("curatorModal");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (
+      document.getElementById("lightbox")?.hidden &&
+      document.getElementById("tocDrawer")?.hidden
+    ) {
+      document.body.style.overflow = "";
+    }
+  }
+
+  function clearCuratorSession() {
+    commentState.curatorVerified = false;
+    commentState.curatorPasscode = "";
+    try {
+      sessionStorage.removeItem(COMMENT_CONFIG.curatorSessionKey);
+    } catch (_) {}
+    syncCuratorUiAcrossPage();
+  }
+
+  function handleCuratorLogout() {
+    clearCuratorSession();
+    closeCuratorModal();
+  }
+
+  async function handleCuratorVerifySubmit(e) {
+    e.preventDefault();
+    const client = getSupabaseClient();
+    const input = document.getElementById("curatorPasscodeInput");
+    const status = document.getElementById("curatorModalStatus");
+    const submitBtn = document.getElementById("curatorModalSubmit");
+    const passcode = (input?.value || "").trim();
+
+    if (!client || !status || !submitBtn) return;
+    if (!passcode) {
+      status.textContent = "请输入主编管理暗号。";
+      status.classList.add("is-error");
+      status.classList.remove("is-ok");
+      status.hidden = false;
+      input?.focus();
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "正在校验…";
+    status.hidden = true;
+
+    try {
+      const { data, error } = await client.rpc("verify_curator_passcode", {
+        p_passcode: passcode
+      });
+      if (error) throw error;
+
+      if (data === true) {
+        commentState.curatorPasscode = passcode;
+        commentState.curatorVerified = true;
+        try {
+          sessionStorage.setItem(COMMENT_CONFIG.curatorSessionKey, passcode);
+        } catch (_) {}
+        syncCuratorUiAcrossPage();
+        closeCuratorModal();
+      } else {
+        status.textContent = "暗号不正确，请再检查一下。";
+        status.classList.add("is-error");
+        status.classList.remove("is-ok");
+        status.hidden = false;
+        input?.select();
+      }
+    } catch (err) {
+      console.error("校验主编暗号失败：", err);
+      status.textContent = "连接验证服务失败，请稍后重试。";
+      status.classList.add("is-error");
+      status.classList.remove("is-ok");
+      status.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "验证并开启主编模式";
+    }
+  }
+
+  async function restoreCuratorSessionIfAny() {
+    let saved = "";
+    try {
+      saved = sessionStorage.getItem(COMMENT_CONFIG.curatorSessionKey) || "";
+    } catch (_) {
+      saved = "";
+    }
+    if (!saved) return;
+
+    const client = getSupabaseClient();
+    if (!client) return;
+    try {
+      const { data, error } = await client.rpc("verify_curator_passcode", {
+        p_passcode: saved
+      });
+      if (!error && data === true) {
+        commentState.curatorPasscode = saved;
+        commentState.curatorVerified = true;
+        syncCuratorUiAcrossPage();
+      } else {
+        clearCuratorSession();
+      }
+    } catch (_) {}
+  }
+
+  function subscribeCommentsRealtime() {
+    const client = getSupabaseClient();
+    if (!client || commentState.realtimeChannel) return;
+
+    updateRealtimeBadge("connecting");
+    commentState.realtimeChannel = client
+      .channel("ygn-comments-live")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "ygn_comments" },
+        (payload) => {
+          if (payload?.new) mergeInsertedComment(payload.new);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "ygn_comments" },
+        (payload) => {
+          if (payload?.old) mergeDeletedComment(payload.old);
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          updateRealtimeBadge("live");
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          updateRealtimeBadge("offline");
+        }
+      });
+  }
+
+  function ensureGuestbookMounted() {
+    const mount = document.getElementById("guestbookMount");
+    if (!mount) return;
+    mountNativeCommentWidget(mount, COMMENT_CONFIG.guestbookThreadKey, {
+      placeholder: "写点什么吧：安利新作、吐槽打分、或者聊聊触动你的作品…"
+    });
+  }
+
+  function initCommentSystem() {
+    const client = getSupabaseClient();
+    if (!client) {
+      updateRealtimeBadge("offline");
+      return;
+    }
+    ensureGuestbookMounted();
+    fetchCommentCounts();
+    restoreCuratorSessionIfAny();
+    subscribeCommentsRealtime();
   }
 
   async function init() {
@@ -2284,7 +2988,7 @@
     renderTierLegend();
     renderSectionTabs();
     renderWorks();
-    initGuestbookObserver();
+    initCommentSystem();
     initSakuraCanvas();
 
     if (document.fonts && document.fonts.ready) {

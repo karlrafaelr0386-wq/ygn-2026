@@ -423,7 +423,7 @@
   </main>
 
   <!-- =======================================================================
-       全站实时留言板（基于 GitHub Discussions / Giscus）
+       全站实时留言板（基于 Supabase 免登录实时评论系统）
        ======================================================================= -->
   <section class="guestbook-section" id="guestbook" aria-label="全站实时留言板">
     <div class="guestbook-card">
@@ -431,32 +431,32 @@
         <div class="guestbook-head-copy">
           <div class="guestbook-eyebrow">
             <span class="guestbook-dot" aria-hidden="true"></span>
-            <span>GUESTBOOK · GITHUB DISCUSSIONS 实时同步</span>
+            <span>GUESTBOOK · 免登录实时留言 · 云端同步</span>
+            <span class="guestbook-live-badge" id="guestbookLiveBadge">连接中…</span>
           </div>
           <h2 class="guestbook-title">YGN 全站留言板 · 访客茶话会</h2>
           <p class="guestbook-desc">
-            欢迎登录 GitHub 账号安利新作、锐评打分，或聊一聊你心中的神作；也可以在上方任意作品卡片底部展开该作品的独立评论区。
+            无需登录账号，填个昵称就能直接留言——欢迎安利新作、锐评打分，或聊一聊你心中的神作；也可以在上方任意作品卡片底部展开该作品的独立评论区。
           </p>
         </div>
 
         <div class="guestbook-actions">
           <span class="guestbook-count-pill" id="guestbookCountPill" hidden></span>
           <button class="guestbook-action-btn" id="guestbookRefreshBtn" type="button" title="拉取最新线上留言">
-            刷新最新留言
+            刷新留言
           </button>
-          <a
-            class="guestbook-action-btn is-link"
-            id="guestbookDiscussLink"
-            href="https://github.com/karlrafaelr0386-wq/ygn-2026/discussions"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            class="guestbook-action-btn is-curator-btn"
+            id="curatorAuthBtn"
+            type="button"
+            title="Yoroizuka 主编身份验证与删评管理"
           >
-            GitHub 原帖区 →
-          </a>
+            主编认证
+          </button>
         </div>
       </div>
 
-      <div class="guestbook-mount" id="guestbookMount"></div>
+      <div class="guestbook-mount ygn-comments-mount" id="guestbookMount" data-comment-thread="site:guestbook"></div>
     </div>
   </section>
 
@@ -536,8 +536,38 @@
     </figure>
   </div>
 
-  <!-- 数据脚本（同步自 data.json，兼容 file:// 本地双击直开与 HTTP 访问） -->
+  <!-- 主编身份认证弹窗（暗号由云端数据库安全校验，仅当前会话有效） -->
+  <div class="curator-modal" id="curatorModal" hidden role="dialog" aria-modal="true" aria-labelledby="curatorModalTitle">
+    <div class="curator-modal-backdrop" id="curatorModalBackdrop"></div>
+    <div class="curator-modal-card">
+      <div class="curator-modal-head">
+        <div class="curator-modal-eyebrow">CURATOR VERIFICATION</div>
+        <button class="curator-modal-close" id="curatorModalClose" type="button" aria-label="关闭窗口">×</button>
+      </div>
+      <h3 class="curator-modal-title" id="curatorModalTitle">YGN 主编身份认证</h3>
+      <p class="curator-modal-desc" id="curatorModalDesc">
+        输入主编管理暗号后，将点亮「YGN 主编 · Yoroizuka」专属头像与徽章，并在全站评论区解锁一键删评权限（仅当前标签页有效，关闭即清除）。
+      </p>
+      <form class="curator-modal-form" id="curatorModalForm">
+        <input
+          class="curator-modal-input"
+          id="curatorPasscodeInput"
+          type="password"
+          placeholder="请输入主编管理暗号…"
+          autocomplete="off"
+        />
+        <p class="curator-modal-status" id="curatorModalStatus" hidden></p>
+        <div class="curator-modal-actions">
+          <button class="curator-modal-submit" id="curatorModalSubmit" type="submit">验证并开启主编模式</button>
+          <button class="curator-modal-logout" id="curatorModalLogout" type="button" hidden>退出主编模式</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 数据脚本与本地自托管 Supabase 客户端（兼容 file:// 本地双击与国内直连访问） -->
   <script src="./data.js"></script>
+  <script src="./assets/vendor/supabase.min.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
