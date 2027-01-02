@@ -142,8 +142,23 @@
   const REVIEW_COLLAPSED_HEIGHT = 316;
   const REVIEW_OVERFLOW_TOLERANCE = 68;
 
+  const GISCUS_CONFIG = {
+    originHost: "https://giscus.app",
+    repo: "karlrafaelr0386-wq/ygn-2026",
+    repoId: "R_kgDOWkObBQ",
+    category: "General",
+    categoryId: "DIC_kwDOWkObBc4DO-vn",
+    theme: "noborder_light",
+    lang: "zh-CN",
+    liveSiteUrl: "https://karlrafaelr0386-wq.github.io/ygn-2026/",
+    guestbookTerm: "YGN全站留言板｜2026年度茶话会"
+  };
+
   let revealObserver = null;
   let reviewResizeTimer = null;
+  let giscusMessageBound = false;
+  let guestbookMounted = false;
+  const giscusInstances = new Map();
 
   function escapeHtml(text) {
     return String(text ?? "")
@@ -1101,6 +1116,45 @@
         </div>
             `
         }
+        <!-- 作品独立实时评论区（点击按需加载 Giscus） -->
+        <div
+          class="work-comments-block"
+          id="work-comments-${item.globalOrder}"
+          data-comment-term="${escapeHtml(`YGN作品评鉴｜${item.title}`)}"
+          data-work-title="${escapeHtml(item.title)}"
+        >
+          <button
+            class="comments-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-controls="work-comments-panel-${item.globalOrder}"
+          >
+            <span class="comments-trigger-left">
+              <svg class="comments-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M3.2 4.6C3.2 3.7 3.9 3 4.8 3H15.2C16.1 3 16.8 3.7 16.8 4.6V12.6C16.8 13.5 16.1 14.2 15.2 14.2H9.2L5.2 17.1V14.2H4.8C3.9 14.2 3.2 13.5 3.2 12.6V4.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+                <line x1="6.4" y1="7.2" x2="13.6" y2="7.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                <line x1="6.4" y1="10.2" x2="11.4" y2="10.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+              </svg>
+              <span class="comments-trigger-title">作品评论区 · 聊聊《${escapeHtml(item.title)}》</span>
+              <span class="comments-live-count" hidden></span>
+            </span>
+            <span class="comments-trigger-right">
+              <span class="comments-sync-pill">GitHub 实时评论</span>
+              <span class="comments-state">展开评论</span>
+              <span class="comments-chevron" aria-hidden="true"></span>
+            </span>
+          </button>
+          <div class="comments-panel" id="work-comments-panel-${item.globalOrder}" hidden>
+            <div class="comments-panel-bar">
+              <span class="comments-panel-tip">登录 GitHub 账号即可实时发表评论与回应</span>
+              <div class="comments-panel-actions">
+                <button class="comments-mini-btn" type="button" data-refresh-comment>刷新评论</button>
+                <a class="comments-mini-btn is-link" data-discussion-link href="https://github.com/karlrafaelr0386-wq/ygn-2026/discussions" target="_blank" rel="noopener noreferrer">原帖 →</a>
+              </div>
+            </div>
+            <div class="giscus-mount"></div>
+          </div>
+        </div>
       </article>
     `;
   }
@@ -1840,6 +1894,44 @@
         return;
       }
 
+      const commentToggleBtn = e.target.closest(".comments-trigger");
+      if (commentToggleBtn) {
+        const block = commentToggleBtn.closest(".work-comments-block");
+        const panel = block?.querySelector(".comments-panel");
+        const mount = block?.querySelector(".giscus-mount");
+        const stateLabel = commentToggleBtn.querySelector(".comments-state");
+        const expanded = commentToggleBtn.getAttribute("aria-expanded") === "true";
+        commentToggleBtn.setAttribute("aria-expanded", String(!expanded));
+        if (block) block.classList.toggle("is-open", !expanded);
+        if (panel) panel.hidden = expanded;
+        if (stateLabel) stateLabel.textContent = expanded ? "展开评论" : "收起评论";
+        if (!expanded && mount && !mount.dataset.giscusMounted) {
+          mountGiscusWidget(mount, {
+            term: block.dataset.commentTerm,
+            anchorId: block.id,
+            countEl: block.querySelector(".comments-live-count"),
+            linkEl: block.querySelector("[data-discussion-link]")
+          });
+        }
+        return;
+      }
+
+      const refreshCommentBtn = e.target.closest("[data-refresh-comment]");
+      if (refreshCommentBtn) {
+        const block = refreshCommentBtn.closest(".work-comments-block");
+        const mount = block?.querySelector(".giscus-mount");
+        if (mount && block) {
+          mountGiscusWidget(mount, {
+            term: block.dataset.commentTerm,
+            anchorId: block.id,
+            countEl: block.querySelector(".comments-live-count"),
+            linkEl: block.querySelector("[data-discussion-link]"),
+            forceReload: true
+          });
+        }
+        return;
+      }
+
       const coverEl = e.target.closest("[data-cover]");
       if (coverEl) {
         openLightbox(coverEl.dataset.cover, coverEl.dataset.caption);
@@ -1917,6 +2009,242 @@
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
+
+    // 全站留言板快捷直达与刷新
+    const scrollToGuestbook = () => {
+      const gb = document.getElementById("guestbook");
+      if (!gb) return;
+      ensureGuestbookMounted();
+      gb.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    document.getElementById("heroGuestbookJump")?.addEventListener("click", scrollToGuestbook);
+    document.getElementById("guestbookFab")?.addEventListener("click", scrollToGuestbook);
+    document.getElementById("guestbookRefreshBtn")?.addEventListener("click", () => {
+      const mount = document.getElementById("guestbookMount");
+      if (!mount) return;
+      mountGiscusWidget(mount, {
+        term: GISCUS_CONFIG.guestbookTerm,
+        anchorId: "guestbook",
+        countEl: document.getElementById("guestbookCountPill"),
+        linkEl: document.getElementById("guestbookDiscussLink"),
+        forceReload: true
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     多实例 Giscus 线上实时评论系统（支持全站留言板 + 93 部作品独立评论区互不干扰）
+     ------------------------------------------------------------------------ */
+  function isOnlineHttpContext() {
+    return window.location.protocol === "http:" || window.location.protocol === "https:";
+  }
+
+  function bootstrapGiscusSession() {
+    if (!isOnlineHttpContext()) return "";
+    let session = "";
+    try {
+      const url = new URL(window.location.href);
+      const fromUrl = url.searchParams.get("giscus") || "";
+      const saved = localStorage.getItem("giscus-session");
+      if (fromUrl) {
+        session = fromUrl;
+        localStorage.setItem("giscus-session", JSON.stringify(fromUrl));
+        url.searchParams.delete("giscus");
+        window.history.replaceState(undefined, document.title, url.toString());
+      } else if (saved) {
+        session = JSON.parse(saved) || "";
+      }
+    } catch (err) {
+      try {
+        localStorage.removeItem("giscus-session");
+      } catch (_) {}
+    }
+    return session;
+  }
+
+  function buildGiscusIframeUrl(term, anchorId, session) {
+    const baseUrl = new URL(window.location.href);
+    baseUrl.searchParams.delete("giscus");
+    baseUrl.hash = "";
+    const cleanUrl = baseUrl.toString();
+    const originVal = anchorId ? `${cleanUrl}#${anchorId}` : cleanUrl;
+    const descMeta = document.querySelector("meta[name='description']");
+
+    const params = new URLSearchParams({
+      origin: originVal,
+      session: session || "",
+      theme: GISCUS_CONFIG.theme,
+      reactionsEnabled: "1",
+      emitMetadata: "1",
+      inputPosition: "top",
+      repo: GISCUS_CONFIG.repo,
+      repoId: GISCUS_CONFIG.repoId,
+      category: GISCUS_CONFIG.category,
+      categoryId: GISCUS_CONFIG.categoryId,
+      strict: "1",
+      description: descMeta ? descMeta.content : "",
+      backLink: originVal,
+      term
+    });
+
+    return `${GISCUS_CONFIG.originHost}/${GISCUS_CONFIG.lang}/widget?${params.toString()}`;
+  }
+
+  function bindGlobalGiscusMessageRouter() {
+    if (giscusMessageBound) return;
+    giscusMessageBound = true;
+
+    window.addEventListener("message", (event) => {
+      if (event.origin !== GISCUS_CONFIG.originHost) return;
+      const data = event.data;
+      if (typeof data !== "object" || !data || !data.giscus) return;
+
+      let matched = null;
+      for (const [frame, meta] of giscusInstances.entries()) {
+        if (!document.body.contains(frame)) {
+          giscusInstances.delete(frame);
+          continue;
+        }
+        if (frame.contentWindow === event.source) {
+          matched = { frame, meta };
+          break;
+        }
+      }
+      if (!matched) return;
+
+      const g = data.giscus;
+      if (g.resizeHeight) {
+        matched.frame.style.height = `${Math.max(160, Number(g.resizeHeight))}px`;
+      }
+
+      if (g.discussion) {
+        const total =
+          Number(g.discussion.totalCommentCount || 0) +
+          Number(g.discussion.totalReplyCount || 0);
+        if (matched.meta.countEl) {
+          matched.meta.countEl.textContent = total > 0 ? `${total} 条评论` : "抢沙发";
+          matched.meta.countEl.hidden = false;
+        }
+        if (matched.meta.linkEl && g.discussion.url) {
+          matched.meta.linkEl.href = g.discussion.url;
+        }
+      }
+
+      if (g.signOut) {
+        try {
+          localStorage.removeItem("giscus-session");
+        } catch (_) {}
+        matched.frame.src = buildGiscusIframeUrl(matched.meta.term, matched.meta.anchorId, "");
+      } else if (typeof g.error === "string") {
+        if (
+          g.error.includes("Bad credentials") ||
+          g.error.includes("Invalid state value") ||
+          g.error.includes("State has expired")
+        ) {
+          try {
+            if (localStorage.getItem("giscus-session") !== null) {
+              localStorage.removeItem("giscus-session");
+              matched.frame.src = buildGiscusIframeUrl(matched.meta.term, matched.meta.anchorId, "");
+            }
+          } catch (_) {}
+        }
+      }
+    });
+  }
+
+  function mountGiscusWidget(containerEl, opts) {
+    if (!containerEl) return;
+    if (containerEl.dataset.giscusMounted && !opts.forceReload) return;
+
+    if (!isOnlineHttpContext()) {
+      containerEl.dataset.giscusMounted = "local";
+      containerEl.innerHTML = `
+        <div class="giscus-local-notice">
+          <div class="giscus-local-copy">
+            <strong>本地预览模式 · 线上实时评论将在在线网址启用</strong>
+            <p>评论系统基于 GitHub Discussions（Giscus）构建，需在在线网页域名下完成 GitHub 登录与实时同步。</p>
+          </div>
+          <a class="giscus-local-btn" href="${GISCUS_CONFIG.liveSiteUrl}${opts.anchorId ? "#" + encodeURIComponent(opts.anchorId) : ""}" target="_blank" rel="noopener noreferrer">
+            前往在线版留言 →
+          </a>
+        </div>
+      `;
+      return;
+    }
+
+    bindGlobalGiscusMessageRouter();
+    const session = bootstrapGiscusSession();
+
+    // Remove previous instance if reloading
+    const prevFrame = containerEl.querySelector("iframe.giscus-frame");
+    if (prevFrame) {
+      giscusInstances.delete(prevFrame);
+    }
+
+    containerEl.dataset.giscusMounted = "true";
+    containerEl.innerHTML = `<div class="giscus-loading-hint">正在连接 GitHub 实时评论区…</div>`;
+
+    const iframe = document.createElement("iframe");
+    iframe.className = "giscus-frame is-loading";
+    iframe.title = `评论区 · ${opts.term}`;
+    iframe.scrolling = "no";
+    iframe.allow = "clipboard-write";
+    iframe.loading = "lazy";
+    iframe.src = buildGiscusIframeUrl(opts.term, opts.anchorId, session);
+
+    iframe.addEventListener("load", () => {
+      iframe.classList.remove("is-loading");
+      const hint = containerEl.querySelector(".giscus-loading-hint");
+      if (hint) hint.remove();
+    });
+
+    giscusInstances.set(iframe, {
+      term: opts.term,
+      anchorId: opts.anchorId,
+      countEl: opts.countEl || null,
+      linkEl: opts.linkEl || null
+    });
+
+    containerEl.appendChild(iframe);
+  }
+
+  function ensureGuestbookMounted() {
+    if (guestbookMounted) return;
+    guestbookMounted = true;
+    const mount = document.getElementById("guestbookMount");
+    if (!mount) return;
+    mountGiscusWidget(mount, {
+      term: GISCUS_CONFIG.guestbookTerm,
+      anchorId: "guestbook",
+      countEl: document.getElementById("guestbookCountPill"),
+      linkEl: document.getElementById("guestbookDiscussLink")
+    });
+  }
+
+  function initGuestbookObserver() {
+    bootstrapGiscusSession();
+    const gbEl = document.getElementById("guestbook");
+    if (!gbEl) return;
+
+    if (window.location.hash === "#guestbook") {
+      ensureGuestbookMounted();
+      return;
+    }
+
+    if ("IntersectionObserver" in window) {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            ensureGuestbookMounted();
+            obs.disconnect();
+          }
+        },
+        { rootMargin: "320px 0px" }
+      );
+      obs.observe(gbEl);
+    } else {
+      ensureGuestbookMounted();
+    }
   }
 
   async function init() {
@@ -1956,6 +2284,7 @@
     renderTierLegend();
     renderSectionTabs();
     renderWorks();
+    initGuestbookObserver();
     initSakuraCanvas();
 
     if (document.fonts && document.fonts.ready) {

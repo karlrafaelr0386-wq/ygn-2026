@@ -258,25 +258,41 @@
         记录克制的客观拆解，也诚实保留属于个人审美的偏爱与重力余韵。
       </p>
 
-      <!-- 卷首野榜免责声明小气泡（点击展开） -->
+      <!-- 卷首野榜免责声明小气泡 + 全站留言板直达入口 -->
       <div class="disclaimer-bubble-wrap" id="disclaimerBubbleWrap">
-        <button
-          class="disclaimer-bubble-btn"
-          id="disclaimerBubbleBtn"
-          type="button"
-          aria-expanded="false"
-          aria-controls="disclaimerBubbleCard"
-        >
-          <span class="bubble-pulse" aria-hidden="true"></span>
-          <svg class="bubble-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M10 2.8C5.6 2.8 2.2 5.7 2.2 9.4C2.2 11.4 3.2 13.1 4.8 14.3L4 17.3L7.2 15.7C8.1 15.9 9 16.1 10 16.1C14.4 16.1 17.8 13.1 17.8 9.4C17.8 5.7 14.4 2.8 10 2.8Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
-            <circle cx="7" cy="9.4" r="1" fill="currentColor" />
-            <circle cx="10" cy="9.4" r="1" fill="currentColor" />
-            <circle cx="13" cy="9.4" r="1" fill="currentColor" />
-          </svg>
-          <span class="bubble-label">关于这份野榜 · 点开看免责声明</span>
-          <span class="bubble-chevron" aria-hidden="true"></span>
-        </button>
+        <div class="hero-pill-row">
+          <button
+            class="disclaimer-bubble-btn"
+            id="disclaimerBubbleBtn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="disclaimerBubbleCard"
+          >
+            <span class="bubble-pulse" aria-hidden="true"></span>
+            <svg class="bubble-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 2.8C5.6 2.8 2.2 5.7 2.2 9.4C2.2 11.4 3.2 13.1 4.8 14.3L4 17.3L7.2 15.7C8.1 15.9 9 16.1 10 16.1C14.4 16.1 17.8 13.1 17.8 9.4C17.8 5.7 14.4 2.8 10 2.8Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+              <circle cx="7" cy="9.4" r="1" fill="currentColor" />
+              <circle cx="10" cy="9.4" r="1" fill="currentColor" />
+              <circle cx="13" cy="9.4" r="1" fill="currentColor" />
+            </svg>
+            <span class="bubble-label">关于这份野榜 · 点开看免责声明</span>
+            <span class="bubble-chevron" aria-hidden="true"></span>
+          </button>
+
+          <button
+            class="guestbook-jump-btn"
+            id="heroGuestbookJump"
+            type="button"
+            title="直达页尾全站实时留言板"
+          >
+            <svg class="bubble-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.2 4.6C3.2 3.7 3.9 3 4.8 3H15.2C16.1 3 16.8 3.7 16.8 4.6V12.6C16.8 13.5 16.1 14.2 15.2 14.2H9.2L5.2 17.1V14.2H4.8C3.9 14.2 3.2 13.5 3.2 12.6V4.6Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+              <line x1="6.4" y1="7.2" x2="13.6" y2="7.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+              <line x1="6.4" y1="10.2" x2="11.4" y2="10.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+            </svg>
+            <span>全站实时留言板</span>
+          </button>
+        </div>
 
         <div class="disclaimer-bubble-card" id="disclaimerBubbleCard" role="region" aria-label="野榜免责声明" hidden>
           <div class="bubble-card-head">
@@ -372,7 +388,7 @@
             id="searchInput"
             class="search-input"
             type="search"
-            placeholder="搜作品 / 作者 / 小说 / BG…"
+            placeholder="搜作品 / 作者 / 小说 / GL / BG…"
             autocomplete="off"
           />
           <button id="searchClear" class="search-clear" type="button" aria-label="清除搜索" hidden>×</button>
@@ -407,6 +423,44 @@
   </main>
 
   <!-- =======================================================================
+       全站实时留言板（基于 GitHub Discussions / Giscus）
+       ======================================================================= -->
+  <section class="guestbook-section" id="guestbook" aria-label="全站实时留言板">
+    <div class="guestbook-card">
+      <div class="guestbook-head">
+        <div class="guestbook-head-copy">
+          <div class="guestbook-eyebrow">
+            <span class="guestbook-dot" aria-hidden="true"></span>
+            <span>GUESTBOOK · GITHUB DISCUSSIONS 实时同步</span>
+          </div>
+          <h2 class="guestbook-title">YGN 全站留言板 · 访客茶话会</h2>
+          <p class="guestbook-desc">
+            欢迎登录 GitHub 账号安利新作、锐评打分，或聊一聊你心中的神作；也可以在上方任意作品卡片底部展开该作品的独立评论区。
+          </p>
+        </div>
+
+        <div class="guestbook-actions">
+          <span class="guestbook-count-pill" id="guestbookCountPill" hidden></span>
+          <button class="guestbook-action-btn" id="guestbookRefreshBtn" type="button" title="拉取最新线上留言">
+            刷新最新留言
+          </button>
+          <a
+            class="guestbook-action-btn is-link"
+            id="guestbookDiscussLink"
+            href="https://github.com/karlrafaelr0386-wq/ygn-2026/discussions"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub 原帖区 →
+          </a>
+        </div>
+      </div>
+
+      <div class="guestbook-mount" id="guestbookMount"></div>
+    </div>
+  </section>
+
+  <!-- =======================================================================
        页脚：《利兹与青鸟》霙与希美水彩尾声定格画卷
        ======================================================================= -->
   <footer class="site-footer">
@@ -436,8 +490,15 @@
     </div>
   </footer>
 
-  <!-- 右下角浮钮组：速览目录 + 返回顶部 -->
+  <!-- 右下角浮钮组：留言板 + 速览目录 + 返回顶部 -->
   <div class="floating-utils">
+    <button class="float-btn guestbook-fab" id="guestbookFab" type="button" aria-label="直达全站留言板" title="直达全站留言板">
+      <svg viewBox="0 0 18 18" fill="none" width="16" height="16" aria-hidden="true">
+        <path d="M3 4.2C3 3.4 3.6 2.8 4.4 2.8H13.6C14.4 2.8 15 3.4 15 4.2V11.2C15 12 14.4 12.6 13.6 12.6H8.4L4.8 15.2V12.6H4.4C3.6 12.6 3 12 3 11.2V4.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+        <line x1="5.8" y1="6.4" x2="12.2" y2="6.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+        <line x1="5.8" y1="9.2" x2="10.2" y2="9.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+      </svg>
+    </button>
     <button class="float-btn toc-fab" id="tocToggle" type="button" aria-label="打开速览目录" aria-expanded="false" title="打开速览目录">
       <svg viewBox="0 0 18 18" fill="none" width="16" height="16" aria-hidden="true">
         <line x1="3" y1="4.5" x2="15" y2="4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />

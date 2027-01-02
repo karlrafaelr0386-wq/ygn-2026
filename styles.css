@@ -3141,6 +3141,400 @@ body {
   letter-spacing: 0.04em;
 }
 
+/* ==========================================================================
+   Hero 快捷胶囊行（免责声明 + 全站留言板入口）
+   ========================================================================== */
+.hero-pill-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.guestbook-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 143, 166, 0.34);
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.88), rgba(226, 244, 252, 0.82));
+  color: #2f657a;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 20px -15px rgba(42, 74, 92, 0.34);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, color 0.22s ease;
+}
+
+.guestbook-jump-btn:hover {
+  transform: translateY(-1.5px);
+  border-color: rgba(74, 143, 166, 0.56);
+  color: #1f4f63;
+  box-shadow: 0 12px 24px -16px rgba(42, 74, 92, 0.45);
+}
+
+/* ==========================================================================
+   每部作品卡片独立实时评论区（Giscus 按需折叠加载）
+   ========================================================================== */
+.work-comments-block {
+  margin-top: 18px;
+  border-radius: 16px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.78), rgba(238, 247, 252, 0.66) 60%, rgba(252, 244, 248, 0.62));
+  border: 1px solid rgba(74, 143, 166, 0.2);
+  overflow: hidden;
+  transition: border-color 0.24s ease, box-shadow 0.24s ease;
+}
+
+.work-comments-block:hover,
+.work-comments-block.is-open {
+  border-color: rgba(74, 143, 166, 0.42);
+  box-shadow: 0 12px 26px -22px rgba(42, 74, 92, 0.36);
+}
+
+.comments-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 18px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #2f4e60;
+  text-align: left;
+  transition: background 0.22s ease;
+}
+
+.comments-trigger:hover {
+  background: rgba(162, 212, 232, 0.12);
+}
+
+.comments-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.comments-icon {
+  width: 17px;
+  height: 17px;
+  color: #4a8fa6;
+  flex-shrink: 0;
+}
+
+.comments-trigger-title {
+  font-family: var(--font-serif);
+  font-size: 14.2px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: #2c4759;
+}
+
+.comments-live-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(74, 143, 166, 0.14);
+  color: #2f6c82;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.comments-trigger-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.comments-sync-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(74, 143, 166, 0.2);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: #5b7888;
+  letter-spacing: 0.04em;
+}
+
+.comments-state {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: #3d6d82;
+  letter-spacing: 0.06em;
+}
+
+.comments-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid #4a8fa6;
+  border-bottom: 1.6px solid #4a8fa6;
+  transform: rotate(45deg) translateY(-1px);
+  transition: transform 0.24s ease;
+}
+
+.work-comments-block.is-open .comments-chevron {
+  transform: rotate(225deg) translateY(-1px);
+}
+
+.comments-panel[hidden] {
+  display: none;
+}
+
+.comments-panel {
+  padding: 14px 20px 20px;
+  border-top: 1px dashed rgba(74, 143, 166, 0.22);
+  background: rgba(255, 255, 255, 0.76);
+}
+
+.comments-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(74, 143, 166, 0.12);
+}
+
+.comments-panel-tip {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #637c8c;
+}
+
+.comments-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.comments-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 143, 166, 0.28);
+  background: rgba(255, 255, 255, 0.9);
+  color: #36697e;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.comments-mini-btn:hover {
+  background: rgba(226, 244, 252, 0.72);
+  border-color: rgba(74, 143, 166, 0.5);
+}
+
+/* ==========================================================================
+   全站实时留言板（页尾水彩茶话会模块）
+   ========================================================================== */
+.guestbook-section {
+  position: relative;
+  z-index: 2;
+  max-width: var(--container-max);
+  margin: 42px auto 12px;
+  padding: 0 26px;
+}
+
+.guestbook-card {
+  position: relative;
+  padding: 30px 32px 28px;
+  border-radius: var(--radius-xl);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(242, 249, 253, 0.82) 55%, rgba(253, 245, 248, 0.8));
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  outline: 1px solid rgba(74, 143, 166, 0.18);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 24px 48px -32px rgba(42, 74, 92, 0.34);
+}
+
+.guestbook-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid rgba(74, 143, 166, 0.16);
+}
+
+.guestbook-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #46839a;
+}
+
+.guestbook-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4fa3bc, #d48899);
+  box-shadow: 0 0 0 3px rgba(79, 163, 188, 0.18);
+}
+
+.guestbook-title {
+  margin: 6px 0 0;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+
+.guestbook-desc {
+  margin: 8px 0 0;
+  max-width: 640px;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink-soft);
+}
+
+.guestbook-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.guestbook-count-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(74, 143, 166, 0.14);
+  color: #2b677e;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.guestbook-action-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 143, 166, 0.3);
+  background: rgba(255, 255, 255, 0.88);
+  color: #32667c;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.guestbook-action-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(226, 244, 252, 0.78);
+  border-color: rgba(74, 143, 166, 0.52);
+}
+
+/* Giscus iframe 与本地提示卡片 */
+.giscus-frame {
+  width: 100%;
+  min-height: 220px;
+  border: 0;
+  display: block;
+  color-scheme: light;
+  transition: opacity 0.26s ease;
+}
+
+.giscus-frame.is-loading {
+  opacity: 0.35;
+}
+
+.giscus-loading-hint {
+  padding: 18px 0;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  color: #628092;
+  letter-spacing: 0.06em;
+}
+
+.giscus-local-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, rgba(235, 247, 252, 0.84), rgba(252, 242, 246, 0.72));
+  border: 1px dashed rgba(74, 143, 166, 0.36);
+}
+
+.giscus-local-copy strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  color: #2b5064;
+  margin-bottom: 4px;
+}
+
+.giscus-local-copy p {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: #5b7484;
+  line-height: 1.7;
+}
+
+.giscus-local-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #4b94ad, #356f86);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px -12px rgba(42, 74, 92, 0.6);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.giscus-local-btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.94;
+}
+
+@media (max-width: 720px) {
+  .guestbook-section {
+    padding: 0 14px;
+  }
+  .guestbook-card {
+    padding: 22px 18px;
+  }
+  .comments-sync-pill {
+    display: none;
+  }
+}
+
 .work-review p:last-child {
   margin-bottom: 0;
 }
