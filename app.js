@@ -146,6 +146,9 @@
     other: { label: "游戏·其他", en: "ARCHIVE" }
   };
 
+  const PAGE_SIZE_OPTIONS = [5, 10, 15, 20, 30, "all"];
+  const PAGE_SIZE_STORAGE_KEY = "ygn_2026_page_size";
+
   const state = {
     data: null,
     activeSection: "all",
@@ -153,7 +156,9 @@
     activeTag: "all",
     searchQuery: "",
     sortBy: "order",
-    viewMode: "editorial"
+    viewMode: "editorial",
+    currentPage: 1,
+    pageSize: 10
   };
 
   const recState = {
@@ -166,6 +171,8 @@
     activeCategory: "all",
     activeTag: "all",
     sortBy: "latest",
+    currentPage: 1,
+    pageSize: 10,
     uploadedCoverData: "",
     uploadedCoverInfo: "",
     lastSubmitAt: 0,
@@ -174,6 +181,20 @@
   };
 
   const LIKED_RECS_STORAGE_KEY = "ygn_2026_liked_recs";
+  const ACTIVITY_LAST_SEEN_KEY = "ygn_2026_activity_last_seen";
+
+  const activityState = {
+    items: [],
+    loaded: false,
+    loading: false,
+    error: "",
+    open: false,
+    filter: "all",
+    unreadCount: 0,
+    lastSeenAt: 0,
+    toastTimer: null,
+    latestToastItem: null
+  };
 
   const REVIEW_COLLAPSED_HEIGHT = 316;
   const REVIEW_OVERFLOW_TOLERANCE = 68;
@@ -861,7 +882,7 @@
     };
   }
 
-  function renderEditorialCard(item, idx) {
+  function renderEditorialCard(item, idx, isFirstOnPage = idx === 0) {
     const no = String(idx + 1).padStart(2, "0");
     const tier = item.tierObj;
     const isGoat = tier.id === "goat";
@@ -994,7 +1015,7 @@
 
     return `
       <article
-        class="work-card tier-${tier.id} ${idx === 0 ? "is-visible" : "reveal-pending"} ${isGoat ? "is-goat" : ""} ${isTranscendent ? "is-transcendent" : ""} ${isElite ? "is-elite" : ""} ${isDistorted ? "is-distorted" : ""}"
+        class="work-card tier-${tier.id} ${isFirstOnPage ? "is-visible" : "reveal-pending"} ${isGoat ? "is-goat" : ""} ${isTranscendent ? "is-transcendent" : ""} ${isElite ? "is-elite" : ""} ${isDistorted ? "is-distorted" : ""}"
         data-work-order="${item.globalOrder}"
       >
         <div class="card-top-ribbon" aria-hidden="true"></div>
@@ -1539,15 +1560,215 @@
   }
 
   /* ------------------------------------------------------------------------
-     通用定位直达（Spotlight / 目录榜单 / 速览抽屉共用）
+     分页计算与精装分页控件（支持每页 5 / 10 / 15 / 20 / 30 / 全部）
      ------------------------------------------------------------------------ */
-  function jumpToWork(globalOrder) {
-    closeTocDrawer();
-    const orderNum = Number(globalOrder);
-    const currentItems = getFilteredSortedItems();
-    const isVisibleInCurrent = currentItems.some((i) => i.globalOrder === orderNum);
+  function loadSavedPageSize() {
+    try {
+      const saved = localStorage.getItem(PAGE_SIZE_STORAGE_KEY);
+      if (saved === "all") {
+        state.pageSize = "all";
+        recState.pageSize = "all";
+      } else {
+        const num = Number(saved);
+        if (PAGE_SIZE_OPTIONS.includes(num)) {
+          state.pageSize = num;
+          recState.pageSize = num;
+        }
+      }
+    } catch (_) {}
+  }
 
-    if (!isVisibleInCurrent) {
+  function savePageSize(val) {
+    try {
+      localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(val));
+    } catch (_) {}
+  }
+
+  function paginateList(items, pageSize, currentPage) {
+    const totalItems = items.length;
+    if (pageSize === "all" || !Number(pageSize) || Number(pageSize) <= 0) {
+      return {
+        pageItems: items,
+        totalItems,
+        totalPages: 1,
+        safePage: 1,
+        startIdx: 0,
+        endIdx: totalItems
+      };
+    }
+    const perPage = Number(pageSize);
+    const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+    const safePage = Math.max(1, Math.min(totalPages, Number(currentPage) || 1));
+    const startIdx = (safePage - 1) * perPage;
+    const endIdx = Math.min(totalItems, startIdx + perPage);
+    return {
+      pageItems: items.slice(startIdx, endIdx),
+      totalItems,
+      totalPages,
+      safePage,
+      startIdx,
+      endIdx
+    };
+  }
+
+  function buildPageNumbers(safePage, totalPages) {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    const left = Math.max(2, safePage - 1);
+    const right = Math.min(totalPages - 1, safePage + 1);
+    if (left > 2) pages.push("ellipsis");
+    for (let p = left; p <= right; p++) pages.push(p);
+    if (right < totalPages - 1) pages.push("ellipsis");
+    pages.push(totalPages);
+    return pages;
+  }
+
+  function renderPageSizeSelectHtml(currentSize, scope = "works") {
+    const opts = PAGE_SIZE_OPTIONS.map((opt) => {
+      const val = String(opt);
+      const label = opt === "all" ? "全部显示" : `${opt} 部`;
+      const selected = String(currentSize) === val ? "selected" : "";
+      return `<option value="${val}" ${selected}>${label}</option>`;
+    }).join("");
+
+    return `
+      <label class="page-size-wrap" title="选择每页显示的作品数量">
+        <span class="page-size-label">每页</span>
+        <select class="page-size-select" data-page-size-select="${scope}" aria-label="每页显示数量">
+          ${opts}
+        </select>
+      </label>
+    `;
+  }
+
+  function renderMiniPagerHtml(meta, scope = "works") {
+    if (meta.totalPages <= 1) return "";
+    return `
+      <div class="stage-pager-mini" role="navigation" aria-label="快速翻页">
+        <button
+          class="mini-page-btn"
+          type="button"
+          data-goto-page="${meta.safePage - 1}"
+          data-page-scope="${scope}"
+          ${meta.safePage <= 1 ? "disabled" : ""}
+          aria-label="上一页"
+        >‹</button>
+        <span class="mini-page-indicator">${meta.safePage} / ${meta.totalPages}</span>
+        <button
+          class="mini-page-btn"
+          type="button"
+          data-goto-page="${meta.safePage + 1}"
+          data-page-scope="${scope}"
+          ${meta.safePage >= meta.totalPages ? "disabled" : ""}
+          aria-label="下一页"
+        >›</button>
+      </div>
+    `;
+  }
+
+  function renderPaginationBarHtml(meta, pageSize, scope = "works") {
+    if (meta.totalItems <= 5 && meta.totalPages <= 1) return "";
+    const tokens = buildPageNumbers(meta.safePage, meta.totalPages);
+    const rangeText =
+      meta.totalItems > 0
+        ? `第 ${meta.startIdx + 1}–${meta.endIdx} 部 · 共 ${meta.totalItems} 部`
+        : "共 0 部";
+
+    const buttonsHtml =
+      meta.totalPages > 1
+        ? `
+      <div class="pagination-pages" role="navigation" aria-label="页码导航">
+        <button
+          class="page-btn is-nav"
+          type="button"
+          data-goto-page="${meta.safePage - 1}"
+          data-page-scope="${scope}"
+          ${meta.safePage <= 1 ? "disabled" : ""}
+        >上一页</button>
+        ${tokens
+          .map((tok) =>
+            tok === "ellipsis"
+              ? `<span class="page-ellipsis" aria-hidden="true">…</span>`
+              : `<button
+                  class="page-btn ${tok === meta.safePage ? "is-active" : ""}"
+                  type="button"
+                  data-goto-page="${tok}"
+                  data-page-scope="${scope}"
+                  ${tok === meta.safePage ? 'aria-current="page"' : ""}
+                >${tok}</button>`
+          )
+          .join("")}
+        <button
+          class="page-btn is-nav"
+          type="button"
+          data-goto-page="${meta.safePage + 1}"
+          data-page-scope="${scope}"
+          ${meta.safePage >= meta.totalPages ? "disabled" : ""}
+        >下一页</button>
+      </div>
+        `
+        : "";
+
+    return `
+      <div class="pagination-bar" data-pagination-scope="${scope}">
+        <span class="pagination-summary">
+          <strong>第 ${meta.safePage} / ${meta.totalPages} 页</strong>
+          <span class="pagination-range">${rangeText}</span>
+        </span>
+        ${buttonsHtml}
+        <div class="pagination-size-box">
+          ${renderPageSizeSelectHtml(pageSize, scope)}
+        </div>
+      </div>
+    `;
+  }
+
+  function handlePageChange(scope, targetPage, shouldScroll = true) {
+    const pageNum = Math.max(1, Number(targetPage) || 1);
+    if (scope === "community") {
+      recState.currentPage = pageNum;
+      renderCommunityStageMeta();
+      renderCommunityListOnly();
+    } else {
+      state.currentPage = pageNum;
+      renderWorks();
+    }
+    if (shouldScroll) {
+      requestAnimationFrame(() => {
+        const anchor = document.getElementById("stageMeta") || document.querySelector(".main-stage");
+        anchor?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  function handlePageSizeChange(scope, rawVal) {
+    const nextVal = rawVal === "all" ? "all" : Number(rawVal) || 10;
+    state.pageSize = nextVal;
+    recState.pageSize = nextVal;
+    savePageSize(nextVal);
+    if (scope === "community") {
+      recState.currentPage = 1;
+      renderCommunityStageMeta();
+      renderCommunityListOnly();
+    } else {
+      state.currentPage = 1;
+      renderWorks();
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     通用定位直达（Spotlight / 目录榜单 / 速览抽屉 / 实时动态共用，自动切换至所在页）
+     ------------------------------------------------------------------------ */
+  function jumpToWork(globalOrder, opts = {}) {
+    closeTocDrawer();
+    closeActivityPopover();
+    const orderNum = Number(globalOrder);
+    let currentItems = state.activeSection === "community" ? [] : getFilteredSortedItems();
+    let targetIdx = currentItems.findIndex((i) => i.globalOrder === orderNum);
+
+    if (targetIdx < 0) {
       state.activeSection = "all";
       state.activeTier = "all";
       state.activeTag = "all";
@@ -1557,11 +1778,19 @@
       if (searchInput) searchInput.value = "";
       if (searchClear) searchClear.hidden = true;
       renderSectionTabs();
+      currentItems = getFilteredSortedItems();
+      targetIdx = currentItems.findIndex((i) => i.globalOrder === orderNum);
+    }
+
+    if (targetIdx >= 0 && state.pageSize !== "all") {
+      state.currentPage = Math.floor(targetIdx / Number(state.pageSize)) + 1;
+    } else {
+      state.currentPage = 1;
     }
 
     if (state.viewMode !== "editorial") {
       setViewMode("editorial");
-    } else if (!isVisibleInCurrent) {
+    } else {
       renderWorks();
     }
 
@@ -1570,7 +1799,16 @@
       if (targetCard) {
         targetCard.classList.remove("reveal-pending");
         targetCard.classList.add("is-visible", "is-highlighted");
-        targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (opts.openComments) {
+          const trigger = targetCard.querySelector(".comments-trigger");
+          if (trigger && trigger.getAttribute("aria-expanded") !== "true") {
+            trigger.click();
+          }
+          const block = targetCard.querySelector(".work-comments-block");
+          (block || targetCard).scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+          targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
         setTimeout(() => targetCard.classList.remove("is-highlighted"), 1600);
       }
     });
@@ -1580,17 +1818,20 @@
     if (state.activeSection === "community") {
       recState.activeCategory = "all";
       recState.activeTag = "all";
+      recState.currentPage = 1;
       state.searchQuery = "";
       const searchInput = document.getElementById("searchInput");
       const searchClear = document.getElementById("searchClear");
       if (searchInput) searchInput.value = "";
       if (searchClear) searchClear.hidden = true;
+      renderCommunityStageMeta();
       renderCommunityFilterBar();
       renderCommunityListOnly();
       return;
     }
     state.activeTier = "all";
     state.activeTag = "all";
+    state.currentPage = 1;
     state.searchQuery = "";
     const searchInput = document.getElementById("searchInput");
     const searchClear = document.getElementById("searchClear");
@@ -1615,6 +1856,9 @@
 
     const secItems = getSectionItems();
     const items = getFilteredSortedItems();
+    const pageMeta = paginateList(items, state.pageSize, state.currentPage);
+    state.currentPage = pageMeta.safePage;
+
     const container = document.getElementById("worksContainer");
     const stageMeta = document.getElementById("stageMeta");
 
@@ -1626,16 +1870,23 @@
 
     const isFiltered =
       state.activeTier !== "all" || state.activeTag !== "all" || state.searchQuery.trim() !== "";
-    const countLabel = isFiltered
-      ? `筛出 ${items.length} / ${secItems.length} 部作品`
-      : `共收录 ${items.length} 部作品`;
+    const countLabel =
+      pageMeta.totalPages > 1
+        ? `第 ${pageMeta.startIdx + 1}–${pageMeta.endIdx} 部 / 共 ${items.length} 部`
+        : isFiltered
+        ? `筛出 ${items.length} / ${secItems.length} 部作品`
+        : `共收录 ${items.length} 部作品`;
 
     stageMeta.innerHTML = `
       <div class="stage-heading-wrap">
         <h2 class="stage-heading">${escapeHtml(currentSectionName)}</h2>
         <span class="stage-heading-en">${escapeHtml(sectionEn)}</span>
       </div>
-      <span class="stage-count">${countLabel}</span>
+      <div class="stage-meta-controls">
+        <span class="stage-count">${countLabel}</span>
+        ${renderMiniPagerHtml(pageMeta, "works")}
+        ${items.length > 5 ? renderPageSizeSelectHtml(state.pageSize, "works") : ""}
+      </div>
     `;
 
     renderTierFilterBar();
@@ -1649,10 +1900,14 @@
       return;
     }
 
-    container.innerHTML =
+    const cardsHtml =
       state.viewMode === "index"
-        ? items.map((item, idx) => renderIndexRow(item, idx)).join("")
-        : items.map((item, idx) => renderEditorialCard(item, idx)).join("");
+        ? pageMeta.pageItems.map((item, idx) => renderIndexRow(item, pageMeta.startIdx + idx)).join("")
+        : pageMeta.pageItems
+            .map((item, idx) => renderEditorialCard(item, pageMeta.startIdx + idx, idx === 0))
+            .join("");
+
+    container.innerHTML = cardsHtml + renderPaginationBarHtml(pageMeta, state.pageSize, "works");
 
     if (state.viewMode === "editorial") {
       setupReviewCollapsibles();
@@ -1878,6 +2133,12 @@
       state.activeSection = btn.dataset.section;
       state.activeTier = "all";
       state.activeTag = "all";
+      state.currentPage = 1;
+      if (state.activeSection !== "community" && window.location.hash === "#community") {
+        try {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        } catch (_) {}
+      }
       renderSectionTabs();
       renderWorks();
     });
@@ -1888,8 +2149,11 @@
     if (searchInput) {
       searchInput.addEventListener("input", (e) => {
         state.searchQuery = e.target.value;
+        state.currentPage = 1;
+        recState.currentPage = 1;
         if (searchClear) searchClear.hidden = !state.searchQuery.trim();
         if (state.activeSection === "community") {
+          renderCommunityStageMeta();
           renderCommunityFilterBar();
           renderCommunityListOnly();
         } else {
@@ -1900,12 +2164,15 @@
     if (searchClear) {
       searchClear.addEventListener("click", () => {
         state.searchQuery = "";
+        state.currentPage = 1;
+        recState.currentPage = 1;
         if (searchInput) {
           searchInput.value = "";
           searchInput.focus();
         }
         searchClear.hidden = true;
         if (state.activeSection === "community") {
+          renderCommunityStageMeta();
           renderCommunityFilterBar();
           renderCommunityListOnly();
         } else {
@@ -1931,6 +2198,8 @@
         } else {
           recState.activeCategory = recState.activeCategory === val ? "all" : val;
         }
+        recState.currentPage = 1;
+        renderCommunityStageMeta();
         renderCommunityFilterBar();
         renderCommunityListOnly();
         return;
@@ -1940,6 +2209,8 @@
       if (recTagBtn) {
         const val = recTagBtn.dataset.recTagFilter;
         recState.activeTag = recState.activeTag === val ? "all" : val;
+        recState.currentPage = 1;
+        renderCommunityStageMeta();
         renderCommunityFilterBar();
         renderCommunityListOnly();
         return;
@@ -1948,6 +2219,8 @@
       const recSortBtn = e.target.closest("[data-rec-sort]");
       if (recSortBtn) {
         recState.sortBy = recSortBtn.dataset.recSort;
+        recState.currentPage = 1;
+        renderCommunityStageMeta();
         renderCommunityFilterBar();
         renderCommunityListOnly();
         return;
@@ -1962,6 +2235,7 @@
         } else {
           state.activeTier = state.activeTier === val ? "all" : val;
         }
+        state.currentPage = 1;
         renderWorks();
         return;
       }
@@ -1970,12 +2244,18 @@
       if (tagBtn) {
         const val = tagBtn.dataset.tagFilter;
         state.activeTag = state.activeTag === val ? "all" : val;
+        state.currentPage = 1;
         renderWorks();
       }
     });
 
-    // stageMeta 内访客安利墙快捷操作（展开投稿 / 刷新榜单）
+    // stageMeta 内快捷操作（分页、每页数量、访客安利墙投稿/刷新）
     document.getElementById("stageMeta")?.addEventListener("click", (e) => {
+      const pageBtn = e.target.closest("[data-goto-page]");
+      if (pageBtn && !pageBtn.disabled) {
+        handlePageChange(pageBtn.dataset.pageScope || "works", pageBtn.dataset.gotoPage, false);
+        return;
+      }
       if (e.target.closest("[data-toggle-rec-composer]")) {
         recState.userToggledComposer = true;
         recState.composerOpen = !recState.composerOpen;
@@ -1986,10 +2266,17 @@
         fetchRecommendations({ force: true });
       }
     });
+    document.getElementById("stageMeta")?.addEventListener("change", (e) => {
+      const sizeSel = e.target.closest("[data-page-size-select]");
+      if (sizeSel) {
+        handlePageSizeChange(sizeSel.dataset.pageSizeSelect || "works", sizeSel.value);
+      }
+    });
 
     // 排序切换
     document.getElementById("sortSelect").addEventListener("change", (e) => {
       state.sortBy = e.target.value;
+      state.currentPage = 1;
       renderWorks();
     });
 
@@ -2000,8 +2287,20 @@
       setViewMode(btn.dataset.view);
     });
 
-    // 作品区事件委托
+    // 作品区事件委托（含底部分页器与每页数量切换）
+    document.getElementById("worksContainer").addEventListener("change", (e) => {
+      const sizeSel = e.target.closest("[data-page-size-select]");
+      if (sizeSel) {
+        handlePageSizeChange(sizeSel.dataset.pageSizeSelect || "works", sizeSel.value);
+      }
+    });
     document.getElementById("worksContainer").addEventListener("click", (e) => {
+      const pageBtn = e.target.closest("[data-goto-page]");
+      if (pageBtn && !pageBtn.disabled) {
+        handlePageChange(pageBtn.dataset.pageScope || "works", pageBtn.dataset.gotoPage, true);
+        return;
+      }
+
       const resetBtn = e.target.closest("[data-reset-filters]");
       if (resetBtn) {
         resetAllFilters();
@@ -2179,7 +2478,51 @@
         closeLightbox();
         closeTocDrawer();
         closeCuratorModal();
+        closeActivityPopover();
         setBubbleOpen(false);
+      }
+    });
+
+    // 右下角实时动态消息气泡交互
+    document.getElementById("activityFab")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleActivityPopover();
+    });
+    document.getElementById("activityCloseBtn")?.addEventListener("click", closeActivityPopover);
+    document.getElementById("activityRefreshBtn")?.addEventListener("click", () => {
+      fetchActivityFeed({ force: true });
+    });
+    document.getElementById("activityFilterTabs")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-activity-filter]");
+      if (!btn) return;
+      activityState.filter = btn.dataset.activityFilter;
+      document.querySelectorAll(".activity-filter-btn").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.activityFilter === activityState.filter);
+      });
+      renderActivityList();
+    });
+    document.getElementById("activityList")?.addEventListener("click", (e) => {
+      const retry = e.target.closest("[data-retry-activity]");
+      if (retry) {
+        fetchActivityFeed({ force: true });
+        return;
+      }
+      const itemEl = e.target.closest("[data-activity-key]");
+      if (!itemEl) return;
+      const found = activityState.items.find((x) => x.key === itemEl.dataset.activityKey);
+      if (found) navigateToActivityItem(found);
+    });
+    document.getElementById("activityToast")?.addEventListener("click", () => {
+      const item = activityState.latestToastItem;
+      hideActivityToast();
+      if (item) navigateToActivityItem(item);
+      else openActivityPopover();
+    });
+    document.addEventListener("click", (e) => {
+      if (!activityState.open) return;
+      const anchor = document.getElementById("activityAnchor");
+      if (anchor && !anchor.contains(e.target)) {
+        closeActivityPopover();
       }
     });
 
@@ -2193,19 +2536,21 @@
       }, 160);
     });
 
-    // 滚动监听：阅读进度光丝 + 返回顶部显隐
+    // 滚动监听：阅读进度光丝 + 晨昏天色微妙过渡 + 返回顶部显隐
     const backBtn = document.getElementById("backToTop");
     const progressEl = document.getElementById("scrollProgress");
+    const rootStyle = document.documentElement.style;
     const onScroll = () => {
       const scrollY = window.scrollY;
       if (backBtn) {
         backBtn.classList.toggle("is-shown", scrollY > 420);
       }
+      const docH = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = docH > 0 ? Math.min(1, Math.max(0, scrollY / docH)) : 0;
       if (progressEl) {
-        const docH = document.documentElement.scrollHeight - window.innerHeight;
-        const pct = docH > 0 ? Math.min(100, Math.max(0, (scrollY / docH) * 100)) : 0;
-        progressEl.style.width = `${pct.toFixed(2)}%`;
+        progressEl.style.width = `${(ratio * 100).toFixed(2)}%`;
       }
+      rootStyle.setProperty("--scroll-dusk", ratio.toFixed(3));
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
@@ -2908,6 +3253,7 @@
       setReplyTarget(mountEl, threadKey, null);
       if (insertedRow) {
         mergeInsertedComment(insertedRow);
+        pushRealtimeActivity("comment", insertedRow, { showToast: false });
       } else {
         await loadThreadComments(threadKey, { force: true });
       }
@@ -2941,6 +3287,7 @@
       });
       if (error) throw error;
       mergeDeletedComment({ id: commentId, thread_key: threadKey });
+      removeActivityByDeletedComment({ id: commentId });
     } catch (err) {
       console.error("删除留言失败：", err);
       btnEl.disabled = false;
@@ -3117,21 +3464,30 @@
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "ygn_comments" },
         (payload) => {
-          if (payload?.new) mergeInsertedComment(payload.new);
+          if (payload?.new) {
+            mergeInsertedComment(payload.new);
+            pushRealtimeActivity("comment", payload.new, { showToast: true });
+          }
         }
       )
       .on(
         "postgres_changes",
         { event: "DELETE", schema: "public", table: "ygn_comments" },
         (payload) => {
-          if (payload?.old) mergeDeletedComment(payload.old);
+          if (payload?.old) {
+            mergeDeletedComment(payload.old);
+            removeActivityByDeletedComment(payload.old);
+          }
         }
       )
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "ygn_recommendations" },
         (payload) => {
-          if (payload?.new) mergeUpsertedRecommendation(payload.new);
+          if (payload?.new) {
+            mergeUpsertedRecommendation(payload.new);
+            pushRealtimeActivity("rec", payload.new, { showToast: true });
+          }
         }
       )
       .on(
@@ -3145,7 +3501,10 @@
         "postgres_changes",
         { event: "DELETE", schema: "public", table: "ygn_recommendations" },
         (payload) => {
-          if (payload?.old) mergeDeletedRecommendation(payload.old);
+          if (payload?.old) {
+            mergeDeletedRecommendation(payload.old);
+            removeActivityByDeletedRec(payload.old);
+          }
         }
       )
       .subscribe((status) => {
@@ -3932,6 +4291,7 @@
 
       if (inserted) {
         mergeUpsertedRecommendation(inserted);
+        pushRealtimeActivity("rec", inserted, { showToast: false });
       } else {
         await fetchRecommendations({ force: true });
       }
@@ -4045,6 +4405,7 @@
       });
       if (error) throw error;
       mergeDeletedRecommendation({ id: recId });
+      removeActivityByDeletedRec({ id: recId });
       fetchCommentCounts();
     } catch (err) {
       console.error("删除访客推荐失败：", err);
@@ -4238,6 +4599,8 @@
     }
 
     const items = getFilteredSortedRecommendations();
+    const pageMeta = paginateList(items, recState.pageSize, recState.currentPage);
+    recState.currentPage = pageMeta.safePage;
     const isFiltered =
       recState.activeCategory !== "all" || recState.activeTag !== "all" || state.searchQuery.trim() !== "";
 
@@ -4261,11 +4624,438 @@
       return;
     }
 
-    listEl.innerHTML = items.map((rec, idx) => renderRecommendationCard(rec, idx)).join("");
+    listEl.innerHTML =
+      pageMeta.pageItems
+        .map((rec, idx) => renderRecommendationCard(rec, pageMeta.startIdx + idx))
+        .join("") + renderPaginationBarHtml(pageMeta, recState.pageSize, "community");
+  }
+
+  /* ------------------------------------------------------------------------
+     右下角实时动态通知气泡（仅展示谁、何时、在何处发表评论或安利，支持点击直达）
+     ------------------------------------------------------------------------ */
+  function loadActivityLastSeen() {
+    try {
+      const raw = Number(localStorage.getItem(ACTIVITY_LAST_SEEN_KEY) || 0);
+      activityState.lastSeenAt = Number.isFinite(raw) ? raw : 0;
+    } catch (_) {
+      activityState.lastSeenAt = 0;
+    }
+  }
+
+  function markActivityAllRead() {
+    const latestMs = activityState.items.length
+      ? Math.max(Date.now(), new Date(activityState.items[0].createdAt).getTime() || Date.now())
+      : Date.now();
+    activityState.lastSeenAt = latestMs;
+    activityState.unreadCount = 0;
+    try {
+      localStorage.setItem(ACTIVITY_LAST_SEEN_KEY, String(latestMs));
+    } catch (_) {}
+    updateActivityBadge();
+  }
+
+  function updateActivityBadge() {
+    const badge = document.getElementById("activityBadge");
+    if (!badge) return;
+    if (activityState.unreadCount > 0) {
+      badge.textContent = activityState.unreadCount > 9 ? "9+" : String(activityState.unreadCount);
+      badge.hidden = false;
+    } else {
+      badge.textContent = "";
+      badge.hidden = true;
+    }
+  }
+
+  function normalizeActivityItem(kind, row) {
+    if (!row || !row.id) return null;
+    if (kind === "rec") {
+      return {
+        key: `rec:${row.id}`,
+        kind: "rec",
+        id: Number(row.id),
+        actorName: row.is_curator ? COMMENT_CONFIG.curatorName : row.recommender_name || "访客",
+        isCurator: Boolean(row.is_curator),
+        recId: Number(row.id),
+        recTitle: row.title || "未命名作品",
+        recCategory: row.category || "other",
+        createdAt: row.created_at || new Date().toISOString()
+      };
+    }
+    return {
+      key: `comment:${row.id}`,
+      kind: "comment",
+      id: Number(row.id),
+      actorName: row.is_curator ? COMMENT_CONFIG.curatorName : row.author_name || "访客",
+      isCurator: Boolean(row.is_curator),
+      threadKey: row.thread_key || "",
+      parentId: row.parent_id ? Number(row.parent_id) : null,
+      createdAt: row.created_at || new Date().toISOString()
+    };
+  }
+
+  function describeActivityPlace(item) {
+    if (item.kind === "rec") {
+      const catLabel = REC_CATEGORY_MAP[item.recCategory]?.label || "作品";
+      return {
+        badgeText: "新安利",
+        badgeCls: "is-rec",
+        plainSummary: `${item.actorName} 在访客安利墙推荐了${catLabel}《${item.recTitle}》`,
+        htmlText: `在 <span class="act-target">访客安利墙</span> 推荐了${escapeHtml(catLabel)} <strong class="act-work">《${escapeHtml(item.recTitle)}》</strong>`
+      };
+    }
+
+    const tk = item.threadKey || "";
+    const verb = item.parentId ? "回复了评论" : "发表了评论";
+
+    if (tk === COMMENT_CONFIG.guestbookThreadKey) {
+      return {
+        badgeText: "留言板",
+        badgeCls: "is-guestbook",
+        plainSummary: `${item.actorName} 在全站留言板${item.parentId ? "回复了一条留言" : "留下了新消息"}`,
+        htmlText: `在 <span class="act-target">全站留言板</span> ${item.parentId ? "回复了一条留言" : "留下了新消息"}`
+      };
+    }
+
+    if (tk.startsWith("work:")) {
+      const title = tk.slice(5);
+      return {
+        badgeText: "作品评论",
+        badgeCls: "is-comment",
+        plainSummary: `${item.actorName} 在《${title}》下${verb}`,
+        htmlText: `在 <strong class="act-work">《${escapeHtml(title)}》</strong> 底下${verb}`
+      };
+    }
+
+    if (tk.startsWith("rec:")) {
+      const recId = Number(tk.slice(4));
+      const matchedRec =
+        recState.items.find((r) => Number(r.id) === recId) ||
+        activityState.items.find((a) => a.kind === "rec" && Number(a.recId) === recId);
+      const recTitle = matchedRec?.title || matchedRec?.recTitle || "";
+      const labelHtml = recTitle
+        ? `访客安利 <strong class="act-work">《${escapeHtml(recTitle)}》</strong>`
+        : `<span class="act-target">访客安利作品</span>`;
+      return {
+        badgeText: "安利评论",
+        badgeCls: "is-comment",
+        plainSummary: `${item.actorName} 在${recTitle ? `访客安利《${recTitle}》` : "访客安利"}下${verb}`,
+        htmlText: `在 ${labelHtml} 底下${verb}`
+      };
+    }
+
+    return {
+      badgeText: "新评论",
+      badgeCls: "is-comment",
+      plainSummary: `${item.actorName} ${verb}`,
+      htmlText: `${verb}`
+    };
+  }
+
+  async function fetchActivityFeed(opts = {}) {
+    const client = getSupabaseClient();
+    if (!client) return;
+    if (activityState.loading && !opts.force) return;
+    activityState.loading = true;
+    activityState.error = "";
+    if (activityState.open && !activityState.loaded) {
+      renderActivityList();
+    }
+
+    try {
+      const [cRes, rRes] = await Promise.all([
+        client
+          .from("ygn_comments")
+          .select("id, thread_key, parent_id, author_name, is_curator, created_at")
+          .order("created_at", { ascending: false })
+          .limit(24),
+        client
+          .from("ygn_recommendations")
+          .select("id, title, category, recommender_name, is_curator, created_at")
+          .order("created_at", { ascending: false })
+          .limit(20)
+      ]);
+      if (cRes.error) throw cRes.error;
+      if (rRes.error) throw rRes.error;
+
+      const combined = [];
+      for (const row of cRes.data || []) {
+        const norm = normalizeActivityItem("comment", row);
+        if (norm) combined.push(norm);
+      }
+      for (const row of rRes.data || []) {
+        const norm = normalizeActivityItem("rec", row);
+        if (norm) combined.push(norm);
+      }
+      combined.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      activityState.items = combined.slice(0, 32);
+      activityState.loaded = true;
+
+      if (activityState.open) {
+        markActivityAllRead();
+      } else {
+        activityState.unreadCount = activityState.items.filter(
+          (item) => (new Date(item.createdAt).getTime() || 0) > activityState.lastSeenAt
+        ).length;
+        updateActivityBadge();
+      }
+    } catch (err) {
+      console.warn("获取实时动态通知失败：", err);
+      activityState.error = "暂时连不上实时动态，请稍后重试。";
+    } finally {
+      activityState.loading = false;
+      if (activityState.open) renderActivityList();
+    }
+  }
+
+  function showActivityToast(item) {
+    const toast = document.getElementById("activityToast");
+    if (!toast || activityState.open) return;
+    const desc = describeActivityPlace(item);
+    activityState.latestToastItem = item;
+    toast.innerHTML = `
+      <span class="activity-toast-dot" aria-hidden="true"></span>
+      <span class="activity-toast-text">${escapeHtml(desc.plainSummary)}</span>
+    `;
+    toast.hidden = false;
+    requestAnimationFrame(() => toast.classList.add("is-shown"));
+    clearTimeout(activityState.toastTimer);
+    activityState.toastTimer = setTimeout(hideActivityToast, 4600);
+  }
+
+  function hideActivityToast() {
+    const toast = document.getElementById("activityToast");
+    if (!toast) return;
+    clearTimeout(activityState.toastTimer);
+    toast.classList.remove("is-shown");
+    setTimeout(() => {
+      if (!toast.classList.contains("is-shown")) {
+        toast.hidden = true;
+      }
+    }, 240);
+  }
+
+  function pushRealtimeActivity(kind, row, opts = {}) {
+    const item = normalizeActivityItem(kind, row);
+    if (!item) return;
+    if (activityState.items.some((x) => x.key === item.key)) return;
+
+    activityState.items.unshift(item);
+    if (activityState.items.length > 32) {
+      activityState.items.length = 32;
+    }
+    activityState.loaded = true;
+
+    if (activityState.open) {
+      markActivityAllRead();
+      renderActivityList();
+    } else if (opts.showToast) {
+      activityState.unreadCount += 1;
+      updateActivityBadge();
+      showActivityToast(item);
+    }
+  }
+
+  function removeActivityByDeletedComment(oldRow) {
+    if (!oldRow || !oldRow.id) return;
+    const delId = Number(oldRow.id);
+    const next = activityState.items.filter(
+      (item) => !(item.kind === "comment" && (item.id === delId || item.parentId === delId))
+    );
+    if (next.length !== activityState.items.length) {
+      activityState.items = next;
+      if (activityState.open) renderActivityList();
+    }
+  }
+
+  function removeActivityByDeletedRec(oldRow) {
+    if (!oldRow || !oldRow.id) return;
+    const recId = Number(oldRow.id);
+    const tk = `rec:${recId}`;
+    const next = activityState.items.filter(
+      (item) =>
+        !(item.kind === "rec" && item.recId === recId) &&
+        !(item.kind === "comment" && item.threadKey === tk)
+    );
+    if (next.length !== activityState.items.length) {
+      activityState.items = next;
+      if (activityState.open) renderActivityList();
+    }
+  }
+
+  function openActivityPopover() {
+    const pop = document.getElementById("activityPopover");
+    const fab = document.getElementById("activityFab");
+    if (!pop || !fab) return;
+    hideActivityToast();
+    activityState.open = true;
+    pop.hidden = false;
+    fab.setAttribute("aria-expanded", "true");
+    fab.classList.add("is-open");
+    requestAnimationFrame(() => pop.classList.add("is-open"));
+    markActivityAllRead();
+    if (!activityState.loaded) {
+      fetchActivityFeed();
+    } else {
+      renderActivityList();
+    }
+  }
+
+  function closeActivityPopover() {
+    const pop = document.getElementById("activityPopover");
+    const fab = document.getElementById("activityFab");
+    if (!pop || !activityState.open) return;
+    activityState.open = false;
+    pop.classList.remove("is-open");
+    if (fab) {
+      fab.setAttribute("aria-expanded", "false");
+      fab.classList.remove("is-open");
+    }
+    setTimeout(() => {
+      if (!activityState.open) pop.hidden = true;
+    }, 200);
+  }
+
+  function toggleActivityPopover() {
+    if (activityState.open) closeActivityPopover();
+    else openActivityPopover();
+  }
+
+  function jumpToRecommendation(recId, opts = {}) {
+    closeActivityPopover();
+    closeTocDrawer();
+    state.activeSection = "community";
+    recState.activeCategory = "all";
+    recState.activeTag = "all";
+    state.searchQuery = "";
+    const searchInput = document.getElementById("searchInput");
+    const searchClear = document.getElementById("searchClear");
+    if (searchInput) searchInput.value = "";
+    if (searchClear) searchClear.hidden = true;
+
+    const list = getFilteredSortedRecommendations();
+    const targetIdx = list.findIndex((r) => Number(r.id) === Number(recId));
+    if (targetIdx >= 0 && recState.pageSize !== "all") {
+      recState.currentPage = Math.floor(targetIdx / Number(recState.pageSize)) + 1;
+    } else {
+      recState.currentPage = 1;
+    }
+
+    renderSectionTabs();
+    renderWorks();
+
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`.rec-card[data-rec-id="${recId}"]`);
+      if (card) {
+        card.classList.add("is-highlighted");
+        if (opts.openComments) {
+          const trigger = card.querySelector(".comments-trigger");
+          if (trigger && trigger.getAttribute("aria-expanded") !== "true") {
+            trigger.click();
+          }
+          const block = card.querySelector(".work-comments-block");
+          (block || card).scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        setTimeout(() => card.classList.remove("is-highlighted"), 1800);
+      } else {
+        document.getElementById("stageMeta")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  }
+
+  function navigateToActivityItem(item) {
+    closeActivityPopover();
+    if (item.kind === "rec") {
+      jumpToRecommendation(item.recId);
+      return;
+    }
+    const tk = item.threadKey || "";
+    if (tk === COMMENT_CONFIG.guestbookThreadKey) {
+      ensureGuestbookMounted();
+      document.getElementById("guestbook")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (tk.startsWith("work:")) {
+      const title = tk.slice(5);
+      const matched = getAllItems().find((w) => w.title === title);
+      if (matched) {
+        jumpToWork(matched.globalOrder, { openComments: true });
+      }
+      return;
+    }
+    if (tk.startsWith("rec:")) {
+      const recId = Number(tk.slice(4));
+      if (recId) jumpToRecommendation(recId, { openComments: true });
+    }
+  }
+
+  function renderActivityList() {
+    const listEl = document.getElementById("activityList");
+    if (!listEl) return;
+
+    if (activityState.loading && !activityState.loaded) {
+      listEl.innerHTML = `<div class="activity-empty">正在拉取最新动态…</div>`;
+      return;
+    }
+    if (activityState.error && !activityState.loaded) {
+      listEl.innerHTML = `
+        <div class="activity-empty">
+          <p>${escapeHtml(activityState.error)}</p>
+          <button class="comments-mini-btn" type="button" data-retry-activity>重新拉取</button>
+        </div>
+      `;
+      return;
+    }
+
+    const filtered =
+      activityState.filter === "all"
+        ? activityState.items
+        : activityState.items.filter((i) => i.kind === activityState.filter);
+
+    if (!filtered.length) {
+      const tip =
+        activityState.filter === "rec"
+          ? "暂时还没有新的访客安利记录，快去安利墙抢沙发吧。"
+          : activityState.filter === "comment"
+          ? "暂时还没有新的评论通知，等有人留言就会实时出现在这里。"
+          : "风很安静，还没有新的评论或安利通知——有新动静会第一时间亮起红点提醒你。";
+      listEl.innerHTML = `<div class="activity-empty">${tip}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((item) => {
+        const desc = describeActivityPlace(item);
+        const [colA, colB] = getAvatarPalette(item.actorName);
+        const avatarHtml = item.isCurator
+          ? `<span class="act-avatar is-curator"><img src="${escapeHtml(COMMENT_CONFIG.curatorAvatar)}" alt="" /></span>`
+          : `<span class="act-avatar" style="background: linear-gradient(135deg, ${colA}, ${colB});">${escapeHtml(getAvatarInitial(item.actorName))}</span>`;
+
+        return `
+          <button class="activity-item" type="button" data-activity-key="${escapeHtml(item.key)}">
+            ${avatarHtml}
+            <span class="activity-item-body">
+              <span class="activity-item-line">
+                <strong class="act-actor">${escapeHtml(item.actorName)}</strong>
+                ${item.isCurator ? `<span class="act-curator-tag">主编</span>` : ""}
+                <span class="act-sentence">${desc.htmlText}</span>
+              </span>
+              <span class="activity-item-meta">
+                <span class="act-kind-pill ${desc.badgeCls}">${desc.badgeText}</span>
+                <time class="act-time" datetime="${escapeHtml(item.createdAt)}" title="${escapeHtml(formatFullTime(item.createdAt))}">${escapeHtml(formatCommentTime(item.createdAt))}</time>
+                <span class="act-jump">直达 →</span>
+              </span>
+            </span>
+          </button>
+        `;
+      })
+      .join("");
   }
 
   function initCommentSystem() {
     loadLikedRecIds();
+    loadActivityLastSeen();
     const client = getSupabaseClient();
     if (!client) {
       updateRealtimeBadge("offline");
@@ -4274,6 +5064,7 @@
     ensureGuestbookMounted();
     fetchCommentCounts();
     fetchRecommendations();
+    fetchActivityFeed();
     restoreCuratorSessionIfAny();
     subscribeCommentsRealtime();
   }
@@ -4309,6 +5100,7 @@
       if (discEl) discEl.textContent = state.data.meta.disclaimer;
     }
 
+    loadSavedPageSize();
     bindEvents();
     renderHeroMetrics();
     renderHeroSpotlight();
